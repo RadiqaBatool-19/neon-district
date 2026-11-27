@@ -107,6 +107,7 @@ export class FilmAudio {
   private pausedAt = 0;
   private _playing = false;
   private _muted = false;
+  private disposed = false;
 
   /** `clock` defaults to the AudioContext's currentTime (wall time if there is no audio device).
    * `makePort` is the Web Audio seam; it is called once, on the first play (a user gesture). */
@@ -156,7 +157,9 @@ export class FilmAudio {
     return clamp(t);
   }
 
+  /** Start (or restart) playback from film time `from`. A no-op once disposed. */
   play(from = this.pausedAt) {
+    if (this.disposed) return;
     this.ensure();
     const f = clamp(from);
     this.startFilm = f;
@@ -165,6 +168,8 @@ export class FilmAudio {
     this._playing = f < DUR;
     if (this.port) {
       this.port.resume();
+      // always silence the old source first: at DUR there is nothing new to start
+      this.port.stop();
       if (this._playing) this.port.start(f);
     }
   }
@@ -196,6 +201,7 @@ export class FilmAudio {
   }
 
   dispose() {
+    this.disposed = true;
     this._playing = false;
     this.port?.close();
     this.port = null;

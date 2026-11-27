@@ -120,9 +120,12 @@ describe('FilmAudio clock', () => {
     a.setMuted(true);
     expect(port.gains[port.gains.length - 1]).toBe(0);
     expect(a.time()).toBe(65);
-    // suspended context: the clock stops, so film time stops
+    // suspended context: the clock stops, so film time stops, while still "playing"
+    a.setMuted(false);
+    expect(a.playing).toBe(true);
     expect(a.time()).toBe(65);
     expect(a.time()).toBe(65);
+    expect(a.playing).toBe(true);
     // seek while playing restarts the source with a new origin
     a.seek(10);
     expect(port.starts[port.starts.length - 1]).toBe(10);
@@ -136,6 +139,31 @@ describe('FilmAudio clock', () => {
     expect(a.time()).toBe(165);
     a.dispose();
     expect(port.close).toHaveBeenCalled();
+    // a disposed player never starts again (no wall-time clock behind a closed context)
+    const nStarts = port.starts.length;
+    a.play(20);
+    expect(a.playing).toBe(false);
+    expect(port.starts.length).toBe(nStarts);
+  });
+  it('seek or play at DUR while playing stops the source', () => {
+    let clock = 0;
+    const port = fakePort();
+    const a = new FilmAudio(stems(), () => clock, () => port);
+    a.play(30);
+    const stops0 = port.stop.mock.calls.length;
+    a.seek(165);
+    expect(port.stop.mock.calls.length).toBeGreaterThan(stops0);
+    expect(port.starts).toEqual([30]);
+    expect(a.playing).toBe(false);
+    expect(a.time()).toBe(165);
+    a.play(40);
+    clock = 1;
+    const stops1 = port.stop.mock.calls.length;
+    a.play(165);
+    expect(port.stop.mock.calls.length).toBeGreaterThan(stops1);
+    expect(port.starts).toEqual([30, 40]);
+    expect(a.playing).toBe(false);
+    expect(a.time()).toBe(165);
   });
   it('works without an audio device and mixes vocals in', () => {
     let clock = 0;
