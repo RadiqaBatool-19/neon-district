@@ -26,7 +26,11 @@
 - Bholu is a cartoon buffalo: he walks and swims on four legs and sits on his haunches; his front hooves stay cloven hooves (no fingers) but can grip.
 - Gargle water comes from Munni's lota, never the pond. The toothpaste is a pea-sized dot.
 - MP4 export only runs if `VideoEncoder` supports H.264 1920×1080@30 **and** `AudioEncoder` supports AAC 48 kHz stereo. Otherwise the button is disabled with the reason. WebM is a separate, labelled button.
-- The other routes (`/`, `/cyberpunk-city`, `/digital-twin`, `/chaiwala`) keep working. `npm run typecheck` and `npm run build` pass after every task.
+- The other routes (`/`, `/cyberpunk-city`, `/digital-twin`, `/chaiwala`) keep working. **Every task's commit step is preceded by `npm test && npm run typecheck && npm run build`, all green**, whether or not the step repeats it.
+- **Time has three layers, and nothing else remaps time** (Task 11 owns them):
+  - `t` is film time, used by the audio, overlay and camera.
+  - `pictureTime(t)` applies the rewind only.
+  - `poseTimeFor(who, t)` and `fxTimeFor(fx, t)` apply the rewind, then the scene 4 *replay* of the scene 1 yawn, and only for the performers and effects listed in `REPLAYS`.
 - **Quality gate:** Task 7 ends with the user approving character screenshots. Tasks 8+ do not start before that.
 
 ## Review Focus
@@ -35,7 +39,8 @@
 2. **A vocal file that doesn't match the film** (different sample rate, a few seconds longer or shorter, mono) must still play in sync: it is resampled, trimmed or padded to 165 s, upmixed to stereo, and warns when the length is off by more than 0.5 s. Test: Task 3 `fitStem`.
 3. **Cancelling or failing an export, then exporting again** must give a complete, correct file with no reload. Test: Task 17 `ExportSession cancel then rerun`.
 4. **A browser window that isn't 16:9** must letterbox the preview to 16:9, so the captions and bubbles sit where they will in the export. Test: Task 16 `fitRect`.
-5. **Captions rendered before the Baloo 2 font has loaded** would export with the wrong font. The export waits for `document.fonts.load` (up to 3 s) before frame 0. Test: Task 17 `export waits for fonts`.
+5. **Captions rendered before the Baloo 2 font has loaded** would export with the wrong font. The preview and export both wait for `document.fonts.load` (up to 3 s) and share one font stack, so if the font fails they both fall back to the same one. Test: Task 17 `export waits for fonts`.
+6. **Seeking during a prop handoff** (the brush moving from Munni to Bholu) must not depend on where the playhead was before. Test: Task 8 `attachProps is order-independent`.
 
 ---
 
@@ -153,9 +158,19 @@ The melody is the source of word timing. Write each lyric line as syllable notes
   - `encodeWav(st: Stereo, SR: number): ArrayBuffer` (16-bit PCM)
   - `renderGuide(SR: number): Stereo` (lead + a 1-bar count-in click before the first sung line + a click on every beat, at film length)
   - `renderStems(): Promise<Stems>` (Worker, falls back to the main thread)
-  - `class FilmAudio { constructor(s: Stems); play(from?: number); pause(); seek(t: number); time(): number; readonly playing: boolean; setMuted(m: boolean); setVocals(v: Stereo|null); mixed(): Stereo; dispose() }`
+  - `class FilmAudio { constructor(s: Stems, clock?: () => number); play(from?: number); pause(); seek(t: number); time(): number; readonly playing: boolean; setMuted(m: boolean); setVocals(v: Stereo|null); mixed(): Stereo; dispose() }`. `clock` defaults to `() => ctx.currentTime` and is injectable for tests.
 
-Adapt the instrument and reverb techniques from `src/scenes/chaiwala/synth.ts` and `audio.ts` by copying them into the new files. Do not edit the Chaiwala files. Every effect is faded out by 164.9 s. `FilmAudio.time()` is the master clock: the audio context's time while it is playing, and a frozen value while paused.
+Adapt the instrument and reverb techniques from `src/scenes/chaiwala/synth.ts` and `audio.ts` by copying them into the new files. Do not edit the Chaiwala files. Every effect is faded out by 164.9 s.
+
+**Master clock: `FilmAudio.time()` is an offset clock, never the raw `AudioContext.currentTime`.**
+- `play(from)` records `startFilm = from` and `startCtx = clock()`, and starts the source at offset `from`.
+- `time()` returns `clamp(startFilm + (clock() - startCtx), 0, DUR)` while playing, and the frozen `pausedAt` while paused.
+- `pause()` freezes `pausedAt = time()`. `seek(t)` while playing restarts the source at `t` with a new `startCtx`; while paused it just sets `pausedAt = t`.
+- Muting changes the gain only and never touches the clock.
+- If the context is suspended (a hidden tab), `clock()` stops advancing, so `time()` stops too.
+- At `DUR`, playback stops and `time()` holds `DUR`.
+
+`fitStem` resamples with a windowed-sinc (Lanczos, a=8) anti-aliasing resampler, not linear interpolation.
 
 - [ ] **Step 1: Write failing tests:**
   - `synth length & silence` (with `SR=8000` to keep it fast): both stems have length 1320000, `max(|x|)` over the last 0.1 s is `< 1e-3`, and the music stem's peak is `> 0.1`
@@ -164,6 +179,14 @@ Adapt the instrument and reverb techniques from `src/scenes/chaiwala/synth.ts` a
   - `fitStem`: mono 44.1 kHz audio 167 s long → stereo at 48 kHz with length `165*48000` and `lengthErrorS≈2`. Audio of 160 s is padded with zeros. L equals R for mono input.
   - `encodeWav`: the header starts with `RIFF` and contains `WAVE`, the data size is `n*4`, and the sample rate field is `SR`
   - `renderGuide`: length `DUR*SR`, with a non-zero click within 5 ms of each `B(n)` in scene 3
+  - `fitStem anti-aliases`: a 20 kHz sine at 48 kHz, resampled to 22.05 kHz, comes out with RMS < 0.01, where a naive resampler would alias it to ~2 kHz at full level
+  - `FilmAudio clock` (fake `clock`, with the AudioContext stubbed):
+    - clock=100, `seek(60)`, `play()`, clock→103: `time()` is 63
+    - `pause()`, clock→110: `time()` is still 63
+    - `play()`, clock→112: `time()` is 65
+    - `setMuted(true)`: `time()` is unchanged
+    - clock frozen (suspended context): `time()` is constant
+    - `play(164)` and clock +5: `time()` is 165
 - [ ] **Step 2:** Run: FAIL.
 - [ ] **Step 3:** Implement the files.
 - [ ] **Step 4:** Run: PASS (the synth test should take under ~20 s). `npm run typecheck`: clean. Write a full-rate WAV of `mixStems(synth(44100), AUDIO_CONFIG)` to the scratchpad and listen through. It must sound like a complete children's arrangement without vocals (spec §7), not an empty backing track. Rework the arrangement in `score.ts` if it doesn't.
@@ -177,7 +200,7 @@ Adapt the instrument and reverb techniques from `src/scenes/chaiwala/synth.ts` a
 **Interfaces:**
 - Produces:
   - `type MouthShape = 'neutral'|'smile'|'grin'|'o'|'ew'|'yawn'|'whistle'|'gargle'`
-  - `interface FaceControls { eyeOpenL: number; eyeOpenR: number; lookX: number; lookY: number; browL: number; browR: number; browUp: number; mouth: Partial<Record<MouthShape, number>>; mouthOpen: number; cheekPuff: number; blush: number; squash: number; teethClean: number }`
+  - `interface FaceControls { eyeOpenL: number; eyeOpenR: number; lookX: number; lookY: number; browL: number; browR: number; browUp: number; mouth: Partial<Record<MouthShape, number>>; mouthOpen: number; cheekPuff: number; blush: number; squash: number; teethClean: number; backTeethClean: number }`. `teethClean` covers the front teeth and `backTeethClean` the back teeth; they blend independently.
   - `NEUTRAL_FACE: FaceControls`
   - `type Vec3 = [number, number, number]`
   - `interface Pose { root?: { pos: Vec3; rotY: number }; joints: Record<string, Vec3>; face: Partial<FaceControls> }`, where joint values are Euler XYZ in radians
@@ -189,12 +212,13 @@ Adapt the instrument and reverb techniques from `src/scenes/chaiwala/synth.ts` a
     - `clay(color, rough = 0.68): THREE.MeshPhysicalMaterial` (sheen 0.3)
     - `canvasTex(w, h, draw: (ctx) => void): THREE.Texture`, which returns a 1×1 `DataTexture` when `typeof document === 'undefined'` so tests run in Node
 
-`apply()` resets every joint to its rest rotation, then applies the pose. So applying pose A, then pose B, gives the same result as applying B alone (no state is carried over).
+`apply()` resets **everything** to rest, then applies the pose: every joint's rotation, the root's position and rotation, and every face control (to `NEUTRAL_FACE` before the pose's face values are merged in). So applying pose A, then pose B, gives the same result as applying B alone (no state is carried over).
 
 - [ ] **Step 1: Write failing tests:**
   - `blendPose midpoint`: joint `[0,0,0]`→`[1,2,0]` at k=0.5 gives `[0.5,1,0]`. Mouth `{grin:1}`→`{o:1}` gives `{grin:0.5,o:0.5}`.
   - `blendPose endpoints`: k=0 deep-equals a, k=1 deep-equals b (for keys in both)
   - `buildFace set is idempotent`: `set(f)` twice gives the same world matrices
+  - `blendPose teeth independent`: `{teethClean:1, backTeethClean:0}`→`{teethClean:1, backTeethClean:1}` at k=0.5 gives `{teethClean:1, backTeethClean:0.5}`
 - [ ] **Step 2:** Run: FAIL. **Step 3:** Implement. **Step 4:** Run: PASS, typecheck clean.
 - [ ] **Step 5:** Commit: `feat(bholu): character interface, face rig and clay materials`
 
@@ -216,11 +240,11 @@ Sculpt to spec §6:
 - a row of flat teeth plus a tongue
 - cloven front hooves with flex at the fetlock
 
-`face.teethClean` blends each tooth's material from stained yellow-green to white. The back teeth use their own uniform, `backTeethClean`, so scene 8 can show clean front teeth while the back teeth are still dirty.
+`face.teethClean` blends the front teeth from stained yellow-green to white, and `face.backTeethClean` does the same for the back teeth (Task 4's `FaceControls`). That lets scene 8 show clean front teeth while the back teeth are still dirty.
 
 - [ ] **Step 1: Write failing tests:**
   - `has every joint and anchor`: every name in `BHOLU_JOINTS` and every anchor above exists
-  - `apply is stateless`: `apply(A); apply(B)` gives the same world matrices as `apply(B)` on a fresh build
+  - `apply is stateless`: `apply(A); apply(B)` gives the same world matrices **and face/teeth material values** as `apply(B)` on a fresh build, where A moves the root and sets `teethClean=1` and B sets neither
   - `teethClean drives colour`: the front-tooth colour at 0 differs from the colour at 1, and at 1 it is within 0.05 of `PAL.teethClean`
   - `back teeth independent`: `face.teethClean=1, backTeethClean=0` leaves the back-tooth colour stained
   - `sitting pose keeps hooves free`: in `SIT_POSE` (exported) the `hoofGripR` world position is above the hips
@@ -305,7 +329,10 @@ Follow spec §6:
   - `interface Hold { prop: PropId; who: Who | 'world'; anchor: string; t: number }`
   - `registerHolds(list: Hold[])`, `holderAt(prop, t): Hold | null`
   - `buildProps(): Record<PropId, THREE.Object3D>`
-  - `attachProps(props, cast: Record<Who, Character>, t)`: parents each prop to its holder's anchor. At a handoff it re-parents while keeping the world transform, then eases to the new anchor's offset over 0.25 s.
+  - `HANDOFF = 0.25` (s)
+  - `PROP_OFFSETS: Record<PropId, Record<string /*anchor*/, { pos: Vec3; rot: Vec3 }>>`: the fixed grip offset of each prop on each anchor it can be held by
+  - `propWorldAt(prop, t, cast): THREE.Matrix4`: **pure in `t`**. It reads only the holders' anchor world matrices *at this `t`* (the cast must already have `poseAt(…, t)` applied) and the fixed `PROP_OFFSETS`. Outside a handoff, the result is anchor × offset. Inside `[hold.t, hold.t + HANDOFF)`, it interpolates (position lerp, quaternion slerp, smoothstep k) between the *previous* holder's anchor × offset and the new holder's anchor × offset, both evaluated at the current `t`. It never reads a prop's previously rendered transform.
+  - `attachProps(props, cast, t)`: keeps every prop parented to the scene root and sets its matrix to `propWorldAt(prop, t, cast)`. There is no re-parenting, so there's no hidden state.
 
 - [ ] **Step 1: Write failing tests** (register synthetic tracks in the test):
   - `poseAt deterministic`: called twice at the same t, it deep-equals itself
@@ -313,6 +340,8 @@ Follow spec §6:
   - `crossfade continuity`: at each track boundary `t0`, the joint difference between `t0-1e-4` and `t0+1e-4` is `< 0.01` rad
   - `every state exists`: every state named in spec §5 is a key of `STATES[who]`
   - `holderAt`: with holds `[brush→munni.handR @0, brush→bholu.hoofGripR @10]`, `holderAt('brush',9.9).who==='munni'` and `holderAt('brush',10).who==='bholu'`
+  - `attachProps is order-independent`: build the cast and props. Evaluate the brush's world matrix at t=10.1 (mid-handoff) after each of three seek sequences, with the cast posed at each t before `attachProps`: (a) 10.1 directly; (b) 10 → 30 → 10.1; (c) 50 → 8 → 10.1. All three matrices are equal (to 1e-9).
+  - `handoff has no jump`: the brush's world position at `10 - 1e-4` and at `10 + 1e-4` differs by < 1e-3
 - [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS, typecheck clean.
 - [ ] **Step 5:** Commit: `feat(bholu): pure acting tracks and prop holds`
 
@@ -381,10 +410,10 @@ The sun rises through scene 2 and reaches a clear morning by scene 11. `spitSpot
 - [ ] **Step 2:** FAIL. **Step 3:** Implement. Use instanced particles, seeded per particle; the position is a closed-form function of `(t - spawn)`. **Step 4:** PASS, typecheck clean.
 - [ ] **Step 5:** Commit: `feat(bholu): procedural effects`
 
-### Task 11: Film camera, the rewind and the full engine
+### Task 11: Film camera, time mapping, the rewind and the full engine
 
 **Files:**
-- Create: `film.ts`, `__tests__/film.test.ts`
+- Create: `film.ts`, `acting/timemap.ts`, `__tests__/film.test.ts`, `__tests__/timemap.test.ts`
 - Modify: `engine.ts` (full film mode: world + cast + props + fx + camera + DOF focus), `BholuPage.tsx` (film mode renders with `?t=`)
 
 **Interfaces:**
@@ -394,13 +423,32 @@ The sun rises through scene 2 and reaches a clear morning by scene 11. `spitSpot
   - `SHOTS: Shot[]` (the beats 1a…12d from spec §8)
   - `registerShotCams(fns: Record<string, (k: number, lin: number, a: CamAnchors) => Omit<View,'shot'>>)`
   - `view(t, a: CamAnchors): View`
-  - `pictureTime(t): number`: inside `REWIND`, it maps linearly from `B(3)` down to `0`; everywhere else it returns `t`. The engine poses the cast, FX and camera at `pictureTime(t)`. Audio and overlay always use `t`.
+  - In `film.ts`:
+    - `pictureTime(t): number`: inside `REWIND`, it maps linearly from `B(3)` down to `0`; everywhere else it returns `t`. This is the **only** thing `pictureTime` does.
+    - The camera is `view(pictureTime(t), …)`. During the rewind, the scene 1 shots replay in reverse. Elsewhere the camera always runs on real film time, including scene 4.
+  - In `acting/timemap.ts`:
+    - `type FxName = keyof ReturnType<typeof fxState>`
+    - `interface Replay { performers: Who[]; fx: FxName[]; t0: number; t1: number; offset: number }`. Inside `[t0, t1)`, the listed performers and effects are evaluated at `t - offset`.
+    - `REPLAYS: Replay[]`, filled in by Task 12. It is empty until then.
+    - `poseTimeFor(who: Who, t: number): number` returns `pictureTime(t)`, then minus `offset` if a replay covering `t` lists `who`
+    - `fxTimeFor(fx: FxName, t: number): number`: the same, for effects
+    - The engine calls `poseAt(who, poseTimeFor(who, t))` and gives each effect `fxTimeFor(name, t)`. Props use the cast as already posed, evaluated at `poseTimeFor('bholu', t)` for the brush and the same rule for each holder. The camera, world (sky, water) and overlay use `t` (the camera via `pictureTime`).
 
 - [ ] **Step 1: Write failing tests:**
   - `shots tile the film`: they are contiguous from 0 to DUR, and each `t0` is a multiple of `BEAT` (to 1e-9)
   - `every scene has its beats`: the shot names per scene equal spec §8's beat ids (`['1a','1b','1c']`, …)
-  - `rewind`: `pictureTime(REWIND.t0)≈B(3)`, `pictureTime(REWIND.t1-1e-6)≈0`, it is strictly decreasing inside the rewind, and `pictureTime(20)===20`
-- [ ] **Step 2:** FAIL. **Step 3:** Implement `film.ts` (with placeholder shot cameras). Wire the full engine: `render(t)` = `pictureTime` → `poseAt` for each `Who` → `attachProps` → `fx.update` → `view` → composer. **Step 4:** PASS, then `npm run dev`: `/bholu?t=30` renders the world and cast without errors.
+  - `rewind`: `pictureTime(REWIND.t0)≈B(3)`, `pictureTime(REWIND.t1-1e-6)≈0`, it is strictly decreasing inside the rewind, and `pictureTime(20)===20` and `pictureTime(42.5)===42.5`
+  - `timemap only touches listed performers` (register a test replay `{performers:['fly'], fx:['faintStars'], t0:40, t1:47.5, offset:40}`):
+    - `poseTimeFor('fly',42.5)===2.5` and `poseTimeFor('duck0',42.5)===42.5`
+    - `fxTimeFor('faintStars',42.5)===2.5` and `fxTimeFor('shockwave',42.5)===42.5`
+    - outside the window, `poseTimeFor('fly',48)===48`
+    - in the rewind, `poseTimeFor('fly',8)===pictureTime(8)`
+- [ ] **Step 2:** FAIL. **Step 3:** Implement `film.ts` (with placeholder shot cameras) and `timemap.ts`. Wire the full engine: `render(t)` = per-`Who` `poseAt(who, poseTimeFor(who,t))` → `attachProps` → `fx.update` (per-effect `fxTimeFor`) → `world.update(t)` → `view(pictureTime(t))` → composer.
+- [ ] **Step 4:** PASS. Then `npm run dev`: `/bholu?t=30` renders the world and cast without errors. **Repeat-render check** in the browser console:
+  - `__bholu.engine.render(30)`, read the pixels of a 64×64 centre crop into a hash, then `render(120)`, `render(30)`, and hash again: the two hashes are equal
+  - the same check with `render(30)` called twice in a row
+
+  Add a dev-only `__bholu.frameHash(t)` helper for this.
 - [ ] **Step 5:** typecheck and build clean. Commit: `feat(bholu): camera, rewind and film engine`
 
 ### Task 12: Act 1, scenes 1–4
@@ -412,11 +460,22 @@ The sun rises through scene 2 and reaches a clear morning by scene 11. `spitSpot
 - Consumes: `registerTracks`, `registerHolds`, `registerShotCams`, `PLACES`, `B`.
 - Produces: `ACT1_TRACKS: Track[]` (also registered on import).
 
-The beats are in spec §8, scenes 1–4. **One performance:** the yawn, the fly faint and Munni's double-take are written once, in scene 1's time range (bars 0–3). Scene 4's wide angle needs that same moment, so `act1` also exports `YAWN_OFFSET = B(16) - B(0)`. The scene 4 shot poses the shared tracks at `t - YAWN_OFFSET` through a `timeMap` hook on the shot: `Shot.timeMap?: (t) => number`, which `pictureTime` applies; add it to `film.ts`. Scene 4 adds tracks only for the ducks, the frog, the flowers and the shockwave.
+The beats are in spec §8, scenes 1–4.
+
+**One performance, replayed:** the yawn, the stink cloud, the fly faint and Munni's double-take are written once, in scene 1's time range (bars 0–3, 7.5 s). The scene 4 wide angle (4a, bars 16–20) replays that moment through `REPLAYS` (Task 11), not through `pictureTime`. `act1` registers:
+- `YAWN_OFFSET = B(16)` (40 s)
+- `{ performers: ['bholu','munni','fly'], fx: ['stinkCloud','faintStars'], t0: B(16), t1: B(19), offset: YAWN_OFFSET }`
+
+That covers exactly the 7.5 s of the original. From `B(19)` to `B(21)`, Bholu and Munni run on their own scene 4 tracks: Bholu closes his mouth and does the 4b sniff and "Who, me?", and Munni holds her nose. The fly stays fainted on its lily pad, holding the final `faint_drop` pose. The ducks, frog, flowers and `shockwave` have their own tracks at real film time from `B(16)` and are not in the replay. The camera runs on real time and frames the wide shot. The second `'Bholu! When did you last brush?!'` bubble sits at the scene 1 bubble's time plus `YAWN_OFFSET`, so it lines up with the replayed Munni.
 
 - [ ] **Step 1: Write failing tests:**
   - `one fly faint`: exactly one fly track has `state==='faint_drop'`, and it lies inside `[B(1), B(2)]`
-  - `scene 4 reuses it`: `pictureTime(B(17))` equals `B(17) - YAWN_OFFSET` (in the shared yawn range), and no fly track lies inside `[B(16), B(21)]`
+  - `scene 4 replays it`:
+    - `poseTimeFor('fly', B(17))===B(1)`, `poseTimeFor('bholu', B(17))===B(1)`, `poseTimeFor('duck0', B(17))===B(17)`, `fxTimeFor('shockwave', B(17))===B(17)`
+    - `poseTimeFor('bholu', B(19.5))===B(19.5)`: the replay has ended
+    - no fly track starts inside `[B(16), B(21)]`
+  - `fly stays fainted after the replay`: the fly's root position at `B(20)` equals its position at the end of `faint_drop` (to 1e-6)
+  - `replayed bubble lines up`: the scene 4 Munni bubble's `t0` equals the scene 1 bubble's `t0 + YAWN_OFFSET`
   - `proud grin in the free bar`: Bholu's track covering `[B(11), B(12)]` has `state==='proud_grin'`
   - `ducks and frog only react`: the duck and frog tracks lie only in scenes 2, 4 and 11, plus static idle holds that are off-screen in other shots
 - [ ] **Step 2:** FAIL. **Step 3:** Implement the tracks, holds (Munni's lota) and shot cameras. **Step 4:** PASS.
@@ -517,7 +576,12 @@ The WebGL canvas and the overlay canvas are stacked inside a 16:9 letterboxed st
 - Consumes: `Engine`, `drawOverlay`, `overlayState`, `FilmAudio.mixed()`, `FPS`, `FRAMES`, `DUR`.
 - Produces:
   - `frameRange(range?: { t0: number; t1: number }): { first: number; count: number }` (full film = `{0, 4950}`)
-  - `checkMp4Support(): Promise<{ ok: true } | { ok: false; reason: string }>` (`isConfigSupported` for `avc1.640028` 1920×1080@30 and `mp4a.40.2` 48 kHz stereo)
+  - `AVC_CANDIDATES = ['avc1.640028', 'avc1.4d0028', 'avc1.42e028']` (High, Main and Baseline, all level 4.0)
+  - `checkMp4Support(): Promise<{ ok: true; video: VideoEncoderConfig; audio: AudioEncoderConfig } | { ok: false; reason: string }>`:
+    - tries each AVC candidate at 1920×1080, 30 fps, ~8 Mbps with `VideoEncoder.isConfigSupported`, and keeps the first whose result has `supported === true`
+    - then checks `mp4a.40.2` at 48 kHz, 2 channels, 128 kbps with `AudioEncoder.isConfigSupported`
+    - returns the **exact configs the browser accepted**; the export uses those, nothing assumed
+  - `FRAME_DURATION_US = Math.round(1_000_000 / FPS)` (33333)
   - `durationsMatch(videoS: number, audioS: number, fps = FPS): boolean` (|Δ| ≤ 1/fps)
   - `class ExportSession { constructor(deps: ExportDeps); run(opts: { range?; onProgress(k: number, etaS: number): void; signal: AbortSignal }): Promise<Blob | 'saved'>; }`
   - `ExportDeps` lets tests inject:
@@ -531,7 +595,8 @@ The WebGL canvas and the overlay canvas are stacked inside a 16:9 letterboxed st
 Behaviour (spec §10):
 - Waits for `fontsReady()` (`document.fonts.load('bold 48px "Baloo 2"')`, with a 3 s cap) before frame 0.
 - Throttles: it does not render frame i+1 while `encodeQueueSize > 4`.
-- Keyframe every 60 frames. Timestamps are `i * 1e6 / 30` µs.
+- Keyframe every 60 frames. Every `VideoFrame` is created with `timestamp: Math.round(i * 1e6 / FPS)` and `duration: FRAME_DURATION_US`, **including the last frame**, so the video track ends at 165 s.
+- Preview and export draw text with the same `FONT_STACK = '"Baloo 2", "Trebuchet MS", system-ui, sans-serif'` (exported from `overlay.ts`). The page awaits the same `fontsReady()` before its first overlay draw. If Baloo 2 hasn't loaded after 3 s, both use the fallback, so preview and export always match.
 - Audio is resampled to 48 kHz and fed in 1024-frame chunks with timestamps derived from the sample index.
 - Uses the `showSaveFilePicker` → `FileSystemWritableFileStreamTarget` when available, otherwise `ArrayBufferTarget` with a memory warning.
 - After `finalize`, checks `durationsMatch`.
@@ -541,10 +606,19 @@ Behaviour (spec §10):
 - [ ] **Step 1: Write failing tests** (with fake encoders that record `encode` calls):
   - `frameRange`: full gives `{first:0,count:4950}`; `{t0:85,t1:105}` gives `{first:2550,count:600}`
   - `durationsMatch`: `(165,165.02)` is true, `(165,165.05)` is false
-  - `ExportSession encodes every frame once`: the fake video encoder receives 4950 frames with timestamps `i*1e6/30`, keyframes at multiples of 60, and audio chunks covering 165 s
-  - `ExportSession cancel then rerun`: aborting at frame 100 rejects with `AbortError`, the fake encoders and target are closed, and a second `run` on the same session completes with 4950 frames
+  - `ExportSession encodes every frame once`:
+    - the fake video encoder receives 4950 frames with `timestamp === Math.round(i*1e6/30)` and `duration === 33333`; the last frame's `timestamp + duration` is ≥ 164_999_000 µs
+    - keyframes fall at multiples of 60
+    - the audio chunks cover 165 s
+  - `uses the accepted configs`: when `checkMp4Support` only accepts `avc1.4d0028`, the fake encoder is configured with exactly that codec string
+  - `ExportSession cancel then rerun`:
+    - the first `run` gets `AbortController` #1, which is aborted at frame 100: it rejects with `AbortError`, and the fake encoders and target are closed
+    - a second `run` on the same session with a **fresh** `AbortController` #2 completes with 4950 frames
+    - controller #2's signal is never aborted
   - `export waits for fonts`: `renderFrame` is not called before the `fontsReady` promise resolves
-  - `unsupported codec blocks export`: with a stubbed `VideoEncoder.isConfigSupported → {supported:false}`, `checkMp4Support()` returns `ok:false` with a reason that mentions H.264
+  - `unsupported codec blocks export`:
+    - with every AVC candidate stubbed as `{supported:false}`, `checkMp4Support()` returns `ok:false` with a reason that mentions H.264
+    - with AVC supported but AAC `{supported:false}`, it returns `ok:false` with a reason that mentions AAC
 - [ ] **Step 2:** FAIL. **Step 3:** Implement and wire the UI (progress bar, ETA, cancel, range fields). **Step 4:** PASS. Then, in Chrome, export the full film. Check that the file plays and that `ffprobe` (if available) or the browser's `<video>.duration` reports 165.0 s ±0.04, at 1920×1080. Then export a range and cancel-retry once.
 - [ ] **Step 5:** typecheck/build clean. Commit: `feat(bholu): deterministic MP4 export`
 
