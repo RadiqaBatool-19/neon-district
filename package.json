@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "validate:twin": "node scripts/validate-twin-data.mts"
+    "validate:twin": "node scripts/validate-twin-data.mts",
+    "test": "vitest run"
   },
   "dependencies": {
     "@react-three/drei": "^9.117.3",
@@ -33,6 +34,7 @@
     "@types/three": "^0.169.0",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "^5.6.3",
-    "vite": "^6.0.3"
+    "vite": "^6.0.3",
+    "vitest": "^3.2.7"
   }
 }
