@@ -214,6 +214,28 @@ export const SUNG: SungNote[] = SONG.flatMap((ln, line) => {
   return out;
 });
 
+export interface SungWord {
+  text: string;
+  t0: number;
+  t1: number;
+}
+/** The words of each SONG line, grouped from SUNG ('~' joins syllables). lyrics.ts uses these as-is. */
+export const SONG_WORDS: SungWord[][] = SONG.map((_, i) => {
+  const words: SungWord[] = [];
+  let open = false;
+  for (const n of SUNG.filter((s) => s.line === i)) {
+    const cont = n.syl.endsWith('~');
+    const piece = cont ? n.syl.slice(0, -1) : n.syl;
+    if (open) {
+      const w = words[words.length - 1];
+      w.text += piece;
+      w.t1 = n.t + n.d;
+    } else words.push({ text: piece, t0: n.t, t1: n.t + n.d });
+    open = cont;
+  }
+  return words;
+});
+
 // ---- helpers ----------------------------------------------------------------------------------
 const SCALE = [0, 2, 4, 5, 7, 9, 11]; // G major, relative to G
 /** Move a G-major note n scale steps (n may be negative). */
@@ -425,7 +447,9 @@ sfx('swoosh', B(21, 2), 1.8, 0.8);
 sfx('squawk', B(23), 0.5, 0.7); // "Squawk! Tooth trouble?"
 sfx('whistle', B(27, 3), 0.6, 0.6); // 6a: whistling innocently
 sfx('splash', B(29, 1), 1.2, 1.0); // 6b: the backflop, on "in"
-const ACHOO_T = SUNG.find((n) => n.line === 9)!.t; // the start of scene 6's line 4
+// 6d: the sneeze lands on the sung word "ACHOO!" (scene 6, line 4), taken from the word timing
+const ACHOO_LINE = SONG.findIndex((l) => l.scene === 6 && l.text.includes('ACHOO'));
+const ACHOO_T = SONG_WORDS[ACHOO_LINE].find((w) => w.text === 'ACHOO')!.t0;
 sfx('achoo', ACHOO_T, 0.8, 1.0);
 sfx('splash', ACHOO_T + BEAT * 0.5, 1.0, 0.9); // the geyser
 sfx('plip', B(35), 0.3, 0.8);

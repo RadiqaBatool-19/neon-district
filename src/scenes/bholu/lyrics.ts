@@ -1,8 +1,8 @@
 // LYRICS, SPEECH BUBBLES AND CARDS for "Bholu's Big Stinky Yawn". Copy is verbatim from spec §8.
-// Word timing is derived from the sung melody in score.ts (SONG / SUNG), the same notes the lead
-// plays, so captions and music cannot disagree. Pure data + pure functions (no DOM, no three.js).
+// Word timing comes from the sung melody in score.ts (SONG -> SUNG -> SONG_WORDS), the same notes the
+// lead plays, so captions, music and word-synced SFX cannot disagree. Pure data + pure functions.
 
-import { B, BEAT, DUR, REWIND, SONG, SUNG } from './score';
+import { B, BEAT, DUR, REWIND, SONG, SONG_WORDS } from './score';
 
 export interface LyricWord {
   text: string;
@@ -18,21 +18,13 @@ export interface LyricLine {
   t1: number;
 }
 
-export const LYRICS: LyricLine[] = SONG.map((ln, i) => {
-  const words: LyricWord[] = [];
-  let open = false;
-  for (const n of SUNG.filter((s) => s.line === i)) {
-    const cont = n.syl.endsWith('~');
-    const piece = cont ? n.syl.slice(0, -1) : n.syl;
-    if (open) {
-      const w = words[words.length - 1];
-      w.text += piece;
-      w.t1 = n.t + n.d;
-    } else words.push({ text: piece, t0: n.t, t1: n.t + n.d });
-    open = cont;
-  }
-  return { scene: ln.scene, text: ln.text, words, t0: B(ln.bar), t1: B(ln.bar + ln.bars) };
-});
+export const LYRICS: LyricLine[] = SONG.map((ln, i) => ({
+  scene: ln.scene,
+  text: ln.text,
+  words: SONG_WORDS[i].map((w) => ({ ...w })),
+  t0: B(ln.bar),
+  t1: B(ln.bar + ln.bars),
+}));
 
 /** The lyric line on screen at t and the index of the word being sung (-1 before its first word). */
 export function lyricAt(t: number): { line: LyricLine; word: number } | null {

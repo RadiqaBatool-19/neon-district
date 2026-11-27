@@ -198,7 +198,10 @@ describe('music and sfx', () => {
   it('sfx land on their spec beats', () => {
     expect(SFX.plip.map((e) => e.t)).toContain(B(35));
     expect(SFX.ting.map((e) => e.t)).toContain(B(57));
-    expect(SFX.achoo[0].t).toBe(LYRICS[9].t0);
+    // 6d: the sneeze lands on the sung word "ACHOO!", not the start of its line
+    const achoo = LYRICS[9].words.find((w) => w.text === 'ACHOO')!;
+    expect(SFX.achoo[0].t).toBe(achoo.t0);
+    expect(SFX.achoo[0].t).toBe(B(32, 3.5));
     expect(SFX.rewind[0].t).toBe(REWIND.t0);
     expect(SFX.rewind[0].d).toBeCloseTo(REWIND.t1 - REWIND.t0, 9);
     expect(SFX.yawn[0].t).toBe(B(0));
