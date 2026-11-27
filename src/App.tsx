@@ -7,6 +7,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 const HomePage = lazy(() => import('./pages/HomePage'));
 const CyberpunkCityPage = lazy(() => import('./pages/CyberpunkCityPage'));
 const DigitalTwinPage = lazy(() => import('./pages/DigitalTwinPage'));
+const ChaiwalaPage = lazy(() => import('./pages/ChaiwalaPage'));
 
 export default function App() {
   return (
@@ -32,6 +33,14 @@ export default function App() {
         element={
           <Suspense fallback={<LoadingScreen variant="twin" label="Loading digital twin" />}>
             <DigitalTwinPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/chaiwala"
+        element={
+          <Suspense fallback={<LoadingScreen variant="neutral" label="Brewing the chai" />}>
+            <ChaiwalaPage />
           </Suspense>
         }
       />

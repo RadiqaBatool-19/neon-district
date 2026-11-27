@@ -9,6 +9,7 @@ const LINKS = [
   { to: '/', label: 'Home', end: true },
   { to: '/cyberpunk-city', label: 'Cyberpunk City' },
   { to: '/digital-twin', label: 'Digital Twin' },
+  { to: '/chaiwala', label: 'Chaiwala' },
 ];
 
 /** Lightweight cross-project navigation shared by every route. */

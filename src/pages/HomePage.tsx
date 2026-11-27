@@ -90,9 +90,70 @@ function TwinPreview() {
   );
 }
 
+/** Sunrise down a bazaar street, a camel carrying a chai stall, steam writing a tune (SVG, no WebGL). */
+function ChaiPreview() {
+  const steam = Array.from({ length: 40 }, (_, i) => {
+    const x = 196 + i * 4.2;
+    const y = 104 - [0, 6, 10, 14, 10, 18, 22, 16, 12, 8][Math.floor(i / 4)] - Math.sin(i * 0.7) * 2;
+    return `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+  }).join(' ');
+  return (
+    <svg className="home-preview__svg" viewBox="0 0 380 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="cw-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#6f8fc0" />
+          <stop offset="0.55" stopColor="#f2c49a" />
+          <stop offset="1" stopColor="#f6d9b4" />
+        </linearGradient>
+        <radialGradient id="cw-sun" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor="#fff6dc" />
+          <stop offset="0.35" stopColor="#ffd9a0" stopOpacity="0.9" />
+          <stop offset="1" stopColor="#ffb070" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="380" height="260" fill="url(#cw-sky)" />
+      <circle cx="300" cy="150" r="70" fill="url(#cw-sun)" />
+      <circle cx="300" cy="150" r="13" fill="#fff4dc" />
+      <polygon points="0,40 120,96 120,196 0,236" fill="#d9a7a0" />
+      <polygon points="0,40 120,96 120,108 0,64" fill="#c48f88" />
+      {[0, 1, 2, 3].map((i) => (
+        <rect key={i} x={14 + i * 26} y={92 + i * 12} width="12" height={22 - i * 3} fill="#2a3440" transform={`skewY(${24 - i * 2})`} opacity="0.85" />
+      ))}
+      <polygon points="380,60 330,112 330,196 380,236" fill="#a9c9c0" opacity="0.9" />
+      <polygon points="120,196 330,196 380,260 0,260" fill="#c79a74" />
+      <path d="M0 236 L120 196 M380 236 L330 196" stroke="#a07a5a" strokeWidth="2" />
+      <path d="M20 54 Q 190 120 360 70" stroke="#26262a" strokeWidth="1" fill="none" />
+      <path d="M10 70 Q 200 130 370 84" stroke="#26262a" strokeWidth="0.8" fill="none" />
+      {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+        <polygon key={i} points={`${40 + i * 34},${78 + Math.sin(i * 0.9) * 4 + i * 2} ${50 + i * 34},${79 + i * 2} ${45 + i * 34},${90 + i * 2}`} fill={['#cf3a2b', '#f2c232', '#2f9a63', '#2f6db5', '#e46f8f'][i % 5]} />
+      ))}
+      {/* camel */}
+      <g fill="#c99a62">
+        <ellipse cx="200" cy="170" rx="38" ry="17" />
+        <ellipse cx="200" cy="156" rx="18" ry="13" fill="#b48552" />
+        <path d="M232 166 Q 246 176 250 158 Q 254 140 262 138 L 270 140 Q 272 146 264 148 Q 258 150 256 164 Q 252 184 234 178 Z" />
+        <rect x="174" y="180" width="5" height="34" rx="2" />
+        <rect x="186" y="180" width="5" height="34" rx="2" />
+        <rect x="210" y="180" width="5" height="34" rx="2" />
+        <rect x="222" y="180" width="5" height="34" rx="2" />
+      </g>
+      <path d="M170 160 Q 200 140 230 160 L 228 176 Q 200 168 172 176 Z" fill="#cf3a2b" />
+      <path d="M172 170 Q 200 162 228 170" stroke="#f2c232" strokeWidth="2" fill="none" />
+      <rect x="178" y="138" width="44" height="3" fill="#8a5a35" />
+      <rect x="180" y="108" width="2" height="30" fill="#8a5a35" />
+      <rect x="218" y="108" width="2" height="30" fill="#8a5a35" />
+      <path d="M174 110 Q 200 100 226 110 L 226 114 L 174 114 Z" fill="#2f9a63" />
+      <circle cx="196" cy="130" r="5" fill="#f2ebdb" />
+      <path d="M190 138 Q 196 126 202 138 Z" fill="#6b2430" />
+      <circle cx="207" cy="135" r="3" fill="#d4a53f" />
+      <path d={steam} stroke="#fffaf0" strokeWidth="2.4" fill="none" strokeLinecap="round" opacity="0.85" />
+    </svg>
+  );
+}
+
 export default function HomePage() {
   useEffect(() => {
-    document.title = 'NEON DISTRICT · Two 3D experiences';
+    document.title = 'NEON DISTRICT · Three 3D experiences';
   }, []);
 
   return (
@@ -106,7 +167,7 @@ export default function HomePage() {
 
       <main className="home__main">
         <section className="home__intro">
-          <p className="home__eyebrow">Two independent WebGL projects</p>
+          <p className="home__eyebrow">Three independent WebGL projects</p>
           <h1>
             One cinematic city of the future.
             <br />
@@ -152,6 +213,25 @@ export default function HomePage() {
               </ul>
               <span className="home-card__cta">
                 Open the twin <ArrowUpRight size={16} />
+              </span>
+            </div>
+          </Link>
+          <Link to="/chaiwala" className="home-card home-card--chai">
+            <div className="home-preview">
+              <ChaiPreview />
+              <span className="home-card__tag">Procedural film · Score-driven</span>
+            </div>
+            <div className="home-card__body">
+              <div className="home-card__index">03</div>
+              <h2>The Chaiwala &amp; the Camel</h2>
+              <p>A 30-second film that plays live in the browser: an old chaiwala rides his decorated camel into a Rawalpindi bazaar at dawn and pours chai from height for the street. One score drives both the music and the picture.</p>
+              <ul>
+                <li>Tabla, bansuri, tanpura &amp; bells synthesised in code</li>
+                <li>Every pour lands on a tabla accent; the steam traces the melody</li>
+                <li>Rigged characters, shot list cut on the bar lines</li>
+              </ul>
+              <span className="home-card__cta">
+                Watch the film <ArrowUpRight size={16} />
               </span>
             </div>
           </Link>
