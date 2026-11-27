@@ -291,12 +291,14 @@ Follow spec §6:
 
 **Interfaces:**
 - Produces: `interface Engine { render(t: number): void; resize(w: number, h: number): void; dispose(): void; info(): { calls: number; tris: number; scene: number; shot: number }; heads(): Record<Speaker, { x: number; y: number; visible: boolean }> }`. `heads()` returns normalised 0..1 screen positions of the `headTop` anchors after the last `render`.
-- Showcase: `render(t)` cycles every 4 s through these stations, with a turntable camera:
-  1. front and side views of each character
+- Showcase: `render(t)` cycles every 4 s through these stations, with a turntable camera, **under the film's actual morning key, fill and post-processing, on a patch of the pond-bank ground** (not a studio light):
+  1. front, side and three-quarter views of each character
   2. Bholu's expressions (sleepy, proud_grin, sniff_confused, disgust, laughing, sparkle_grin)
-  3. Bholu sitting and holding the toothbrush in `hoofGripR`
-  4. `teethClean` sweeping 0→1
-  5. Munni's expressions, then Mithu with his mirror flipped down
+  3. Bholu's eye movements: a look left/right/up/down, a blink, and the heavy-lid droop
+  4. Bholu's four-legged wobbly walk cycle (a temporary in-place loop; the real `walk` state comes in Task 8), then him sitting on his haunches
+  5. Bholu sitting and holding the toothbrush in `hoofGripR`, with a close-up on the hoof grip, plus hiding it behind his back
+  6. `teethClean` / `backTeethClean` sweeping 0→1
+  7. Munni's expressions, then Mithu with his mirror flipped down
 
 - [ ] **Step 1:** Implement the showcase engine and page, then `npm run dev`.
 - [ ] **Step 2:** Capture screenshots at `http://localhost:5173/bholu?showcase&t=<station start>` for each station (browser tool or manual), and save them to `docs/superpowers/showcase/` (git-ignored if they're large).
