@@ -13,7 +13,7 @@ The source story is `src/scenes/bholu/SCRIPT.md` (Munni, Bholu the buffalo, Mith
 **Goals**
 - It reads as a coherent children's animated film: a polished, stylised **clay-toy look**, appealing proportions, expressive faces, soft light and a detailed village pond.
 - Bholu is memorable because of his acting (proud dirty grin, sniffing his own breath, hiding the brush, disgust at the mirror), not because of dialogue.
-- The brushing lesson is clear and visual: front teeth, back teeth, tongue, gargle, morning and night.
+- The brushing lesson is clear and visual: a pea-sized amount of toothpaste, front teeth, back teeth, tongue, rinse with clean water, two minutes, morning and night.
 - The music and picture are locked: one score drives the synth, the captions and the acting.
 - One-click export of a 1080p MP4 with sound, with captions burned in.
 
@@ -95,6 +95,11 @@ interface Character {
 
 Bodies only build geometry and apply poses. `acting/` computes poses from `t`. A GLB model later implements the same interface by mapping `JointName` to its bones and `FaceControls` to its morph targets.
 
+**Acting rules:**
+- *Timestamp-driven only.* Every pose, position, prop and FX value is computed from the requested film time, e.g. `bholu.apply(bholuPose(t))`. Nothing is incremented from the previous frame. That is what makes seeking, replay, the rewind and the export exact.
+- *Props ride their anchors.* A held prop (toothbrush, cup, mirror, datun) is parented to the holder's grip anchor (for Bholu, his hoof-grip). When he hides the brush behind his back, it stays attached to the hoof and moves with it; the scene never positions a held prop by itself. Hand-offs (Munni gives Bholu the brush) re-parent at an exact cue time, keeping the prop's world transform so it doesn't jump.
+- *One performance, many angles.* Shared moments, above all the yawn and the fly faint in scenes 1 and 4, use one set of tracks. Scene 4 reuses scene 1's Bholu, fly and Munni tracks as-is and only *adds* tracks (ducks, frog, flowers, shockwave). There is never a second animation of the fly.
+
 **Action states** (pure functions `(localT, params) → Pose`, blended over about 0.2–0.4 s at the edges of each state)
 - Bholu: idle, sleeping (with snore cycle), waking, stretching, yawning, proud_grin, sniff_confused, hide_behind_back, whistle_innocent, dive, hiding_nose_only, sneeze_launch, brushing (front / side L / side R / tongue), disgust, laughing, gargling, spit_fountain, sparkle_grin, lean_to_camera.
 - Munni: walk, splash, shocked, point, giggle, brush_own_teeth, cheer, lean_to_camera.
@@ -130,7 +135,7 @@ Bodies only build geometry and apply poses. `acting/` computes poses from `t`. A
 
 ## 7. Music
 
-96 BPM, 4/4, so 1 bar = 2.5 s. **66 bars = 165 s = 2:45**, plus a ~3 s ring-out tail. A bright major key (G major). The instruments, all synthesised:
+96 BPM, 4/4, so 1 bar = 2.5 s. **66 bars = 165 s = 2:45, exactly.** There is no tail past bar 66: the final chord lands on bar 65 and it and the reverb decay and fade to silence inside bar 66, so the film, the soundtrack and the 4,950 frames all describe the same 165 s. A bright major key (G major). The instruments, all synthesised:
 - a whistle/flute lead playing the lyric melody, one note per syllable
 - marimba-like plucks
 - harmonium chords
@@ -138,6 +143,11 @@ Bodies only build geometry and apply poses. `acting/` computes poses from `t`. A
 - bass
 
 The arrangement builds: sparse for the dawn scene, the full groove at chorus 1, and the biggest sound for chorus 2.
+
+**It must stand on its own without vocals.** It should be a complete, catchy children's arrangement, not an empty karaoke backing:
+- the lead always carries a clear, singable melody;
+- counter-melodies and fills (marimba answers, flute trills, dholak fills) go in the gaps between lines;
+- there's an instrumental hook that comes back between sections.
 
 SFX are synthesised too: yawn (low groan), stink "whoomp", fly buzz, faint "dweeoo" with a bonk, splash, rooster, snore, squawk, swoosh, toothpaste plop, brushing scrub on the beat, bubble pops, achoo, gargle, spit fountain, TING, giggle, duck quacks, frog croak, and a rewind whirr.
 
@@ -174,7 +184,7 @@ The joke has room to land before the rewind. **Continuity (builder's call):** sc
 - **1c** Cut to Munni: a big dramatic double-take, hands on cheeks. Bubble: **"Bholu! When did you last brush?!"** (bar 2). The title card *Bholu's Big Stinky Yawn* pops in.
 
 ### Scene 2: Village Morning (0:07.5–0:17.5)
-- **2a** Rewind: the film literally plays scene 1 backwards at speed (render `t` decreasing), with a whirr and a wobble/scanline effect. Caption: **"Earlier that morning…"** (bar 3).
+- **2a** Rewind: the film literally plays scene 1 backwards at speed (render `t` decreasing), with a whirr and a wobble/scanline effect. **Only the 3D picture runs backwards.** The overlay (title card, speech bubbles, captions) is hidden during the rewind and never plays in reverse. Then the caption **"Earlier that morning…"** appears, playing forwards as normal (bar 3).
 - **2b** A wide establishing shot at sunrise: mist on the pond, the sun lifting over the mustard fields, a rooster crows on a roof (bars 4–5).
 - **2c** A slow push in on Bholu asleep in the water, only his head out, snore bubbles rising in rhythm. The ducks paddle nearby, and the frog sits on its lily pad (bars 5–7).
 
@@ -217,7 +227,7 @@ The lesson, broken into small events, one per bar:
 > Tickle your tongue and give a swish,
 > Clean as a brand-new china dish!
 - bar 34: Bholu reluctantly **picks up the toothbrush**
-- bar 35: Munni squeezes the tube, and a blob of **toothpaste plops onto the brush** with a satisfying bounce
+- bar 35: Munni squeezes the tube, and a **pea-sized dot of toothpaste** lands on the brush with a small satisfying bounce and a "plip". Mithu nods approvingly (that's the right amount).
 - bars 36–37: a close-up of him **brushing the front teeth** in little circles; foam starts
 - bar 38: Mithu **points to the back teeth** with the datun ("back teeth!")
 - bars 39–40: Bholu **brushes the other side**; on "tongue" he sticks it out and brushes it, with a funny face
@@ -239,7 +249,11 @@ The chorus again, the biggest musical moment:
 ### Scene 10: Gargle and Rainbow (2:15–2:22.5)
 > Gargle, gargle, spit it out,
 > Now let's see that grin, no doubt!
-- Bholu gargles pond water, cheeks wobbling (line 1), then spits a tall fountain. The sun catches the spray and a **rainbow** arcs over the pond (line 2 and bar 56).
+The water is **clean water from Munni's steel lota**, never pond water.
+- bar 54: Munni pours clean water from her lota into a small steel cup and hands it to Bholu (front hooves).
+- line 1: Bholu takes a sip and gargles, cheeks wobbling hugely, eyes rolling.
+- line 2: he turns aside and spits a tall fountain onto the muddy bank, away from the pond.
+- bar 56: the sun catches the spray and a **rainbow** arcs over the pond.
 
 ### Scene 11: Sparkling Smile (2:22.5–2:35)
 > Look at Bholu, bright as day,
@@ -250,7 +264,7 @@ The chorus again, the biggest musical moment:
 ### Scene 12: The Fly Returns (2:35–2:45)
 - **12a** Bholu yawns again; Munni and Mithu flinch. The same fly (now recovered) buzzes straight through the yawn, unbothered (bar 62).
 - **12b** The fly **lands on Bholu's clean nose**, does a happy wiggle, and flies away. Bholu goes cross-eyed watching it (bar 63).
-- **12c** Mithu: bubble **"Brush every morning and every night! Squawk!"**, with little sun and moon icons (bar 64).
+- **12c** Mithu: bubble **"Two minutes, every morning and every night! Squawk!"**, with little sun and moon icons and a small 2-minute timer icon (bar 64). This is the closing reminder that real brushing takes two minutes. The film's brushing scenes are a demonstration, not a full session.
 - **12d** Bholu and Munni lean into the camera. Munni: **"Your turn! Show me your sparkle!"**. End card: **"Your turn! 🪥😁"** (bar 65 to the end).
 
 ## 9. Captions and on-screen text
@@ -263,16 +277,29 @@ The chorus again, the biggest musical moment:
 ## 10. Player and export
 
 - The page works like Chaiwala's: a loading screen with progress, "Play with sound", a timeline with scene names, Space / R / M / F / arrow keys, and `?t=` to start at a time. A debug handle (`__bholu`) can render any moment.
-- **Export MP4**: offline, frame by frame, at a **fixed 30 fps: exactly 4,950 frames for 165 s** (plus the end-card hold, if any, as whole frames). For each frame `i` it calls `render(i / 30)`, composites the WebGL frame and the overlay into a 1920×1080 canvas, and encodes it with WebCodecs `VideoEncoder` (H.264, keyframe every 2 s). The audio is the final stem mix (§7.1), encoded with `AudioEncoder` (AAC, 48 kHz stereo). The two are muxed with the small `mp4-muxer` package, the one new dependency. It shows progress and is independent of GPU speed. If WebCodecs is missing, it falls back to recording in real time with `MediaRecorder` (WebM) and warns that slow machines may drop frames.
+- **Export MP4**: offline, frame by frame, at a **fixed 30 fps: exactly 4,950 frames for 165 s**, no more and no fewer. For each frame `i` it calls `render(i / 30)`, composites the WebGL frame and the overlay into a 1920×1080 canvas, and encodes it with WebCodecs `VideoEncoder` (H.264, keyframe every 2 s). The audio is the final stem mix (§7.1), encoded with `AudioEncoder` (AAC, 48 kHz stereo). The two are muxed with the small `mp4-muxer` package, the one new dependency. It shows progress and an estimated time left. Rendering offline means a slow GPU never drops frames, but it does make the export take longer.
+- **Codec check before export:** before starting, the page calls `VideoEncoder.isConfigSupported` (H.264, 1920×1080, 30 fps) and `AudioEncoder.isConfigSupported` (AAC, 48 kHz stereo). If either is unsupported, or WebCodecs is missing, the **Export MP4 button is disabled** and explains that it needs a recent Chrome or Edge on desktop. MP4 is never silently replaced with another format.
+- **Separate WebM option (secondary):** a clearly labelled "Export WebM (real-time)" button records with `MediaRecorder`. It is offered only as its own option, with a note that slow machines may drop frames.
 - **Export reliability:**
   - *Sync:* audio chunk timestamps and video frame timestamps both come from the same `t`. The export checks that the muxed audio and video durations match to within one frame before offering the file.
   - *Memory:* when the browser supports `showSaveFilePicker`, the muxer streams straight to the chosen file on disk, so nothing large sits in memory. Otherwise it buffers in memory (about 150–250 MB at ~8 Mbps), with a warning. The encoder queue is throttled: the next frame isn't rendered until `encodeQueueSize` is small, so frames never pile up in memory.
   - *Retry:* a failed or cancelled export releases its encoder and file and can be started again from the same page. There is no reload, and the loaded film and audio are reused. An optional "export range" (start/end time) re-renders just part of the film for checking a scene.
 
+## 10.1 Build order and the character quality gate
+
+Build Bholu first, not the whole film first.
+1. **Character showcase** (a dev-only `/bholu?showcase`): Bholu, Munni and Mithu on a plain clay backdrop, in the final lighting and materials. It shows:
+   - front view and side view
+   - the expression set (sleepy, proud grin, confused sniff, disgust, laughing, sparkle grin)
+   - sitting and holding a prop
+   - Bholu's `teethClean` from 0 to 1
+2. **Gate:** screenshots of the showcase go to the user. Nothing past this step is built until the user agrees the characters look charming, expressive and coherent (not "basic shapes"). Fixes loop here.
+3. Score and audio with the scene table, then the world, then the scenes in order, each checked with screenshots, then the overlay, then the export.
+
 ## 11. Definition of done
 
 - `/bholu` plays the full 2:45 with sound, captions and bubbles, with all 12 scenes as described.
-- The export produces a 1920×1080, 30 fps MP4 (4,950 frames for the 165 s film) with AAC audio, the same length as the film, with the audio in sync. A failed export can be retried without reloading.
+- The export produces a 1920×1080, 30 fps MP4 (4,950 frames for the 165 s film) with AAC audio, the same length as the film, with the audio in sync. A failed export can be retried without reloading. On a browser without H.264/AAC encoding, the MP4 button is disabled with an explanation.
 - The scene table in `score.ts` is checked in code: the bars sum to 66 and the film lasts 165 s.
 - Dropping a vocal file into the vocals slot plays it in sync, in both preview and export.
 - Seeking to any `t` twice gives the same frame.
@@ -286,4 +313,4 @@ The chorus again, the biggest musical moment:
 - Exact camera numbers, lens choices and blend timings within each shot.
 - How the bodies are sculpted (which geometry techniques), as long as they meet the look and silhouette rules.
 - Whether the audio code is adapted from Chaiwala's files or factored out to share. Chaiwala must keep working unchanged.
-- Performance tuning for real-time preview; the export does not depend on it.
+- Performance tuning for real-time preview. The export never drops frames, though it runs slower on slower GPUs.
