@@ -18,7 +18,7 @@ The source story is `src/scenes/bholu/SCRIPT.md` (Munni, Bholu the buffalo, Mith
 - One-click export of a 1080p MP4 with sound, with captions burned in.
 
 **Non-goals**
-- Sung vocals or voice acting. Following the approved script direction, the music is instrumental: the melody plays the tune of the lyrics, karaoke captions carry the words, and spoken lines appear as comic speech bubbles with character sounds (squawk, giggle, achoo). Vocals can be recorded over the exported video later.
+- *Generating* sung vocals or voice acting in code. The built-in soundtrack is instrumental: the melody plays the tune of the lyrics, karaoke captions carry the words, and spoken lines appear as comic speech bubbles with character sounds (squawk, giggle, achoo). **Real vocals are planned for as an optional track** (see §7.1): recordings can be dropped in later without changing any scene timing.
 - Rigged Blender/GLB characters now. The character system only has to make that swap possible later (approach C).
 - A vertical Short version, and other languages.
 - Interactivity beyond the player controls.
@@ -141,6 +141,13 @@ The arrangement builds: sparse for the dawn scene, the full groove at chorus 1, 
 
 SFX are synthesised too: yawn (low groan), stink "whoomp", fly buzz, faint "dweeoo" with a bonk, splash, rooster, snore, squawk, swoosh, toothpaste plop, brushing scrub on the beat, bubble pops, achoo, gargle, spit fountain, TING, giggle, duck quacks, frog croak, and a rewind whirr.
 
+### 7.1 Master clock and the optional vocal track
+
+- **One master clock.** Film time `t` in seconds is the only clock. During playback it comes from the Web Audio context playing the mix, as in Chaiwala; during export it is `frame / 30`. The music, SFX, karaoke word timing, speech bubbles, acting, camera and FX all read `t` (or bar/beat times derived from it in `score.ts`). Nothing keeps its own timer.
+- **Audio is built from stems:** `music` (instruments), `sfx`, and an optional `vocals` stem. The synth renders music and sfx as separate buffers, and the player and export mix them with per-stem gain (`audioConfig: { music, sfx, vocals }` in one file).
+- **Vocals slot:** if a vocal recording exists (a WAV or MP3 of exactly the film's length, aligned to `t = 0`), it is loaded as the `vocals` stem and mixed into both playback and export. With no file, the slot is silent and nothing changes. Adding vocals later never touches the scene timing, because the bar grid is fixed.
+- **Singer's guide:** a "Download guide track" button exports a WAV of the melody plus a count-in click, at the exact tempo and length, so a singer can record lines that line up with the film.
+
 ## 8. Final script and scene list
 
 Times in seconds; every scene boundary sits on a bar line.
@@ -256,12 +263,18 @@ The chorus again, the biggest musical moment:
 ## 10. Player and export
 
 - The page works like Chaiwala's: a loading screen with progress, "Play with sound", a timeline with scene names, Space / R / M / F / arrow keys, and `?t=` to start at a time. A debug handle (`__bholu`) can render any moment.
-- **Export MP4**: offline, frame by frame. For each frame `i` at 30 fps, it calls `render(i/30)`, composites the WebGL frame and the overlay into a 1920×1080 canvas, and encodes it with WebCodecs `VideoEncoder` (H.264). The audio is the same synthesised buffer, encoded with `AudioEncoder` (AAC). The two are muxed with the small `mp4-muxer` package, the one new dependency. It shows progress and is independent of GPU speed. If WebCodecs is missing, it falls back to recording in real time with `MediaRecorder` (WebM) and warns that slow machines may drop frames.
+- **Export MP4**: offline, frame by frame, at a **fixed 30 fps: exactly 4,950 frames for 165 s** (plus the end-card hold, if any, as whole frames). For each frame `i` it calls `render(i / 30)`, composites the WebGL frame and the overlay into a 1920×1080 canvas, and encodes it with WebCodecs `VideoEncoder` (H.264, keyframe every 2 s). The audio is the final stem mix (§7.1), encoded with `AudioEncoder` (AAC, 48 kHz stereo). The two are muxed with the small `mp4-muxer` package, the one new dependency. It shows progress and is independent of GPU speed. If WebCodecs is missing, it falls back to recording in real time with `MediaRecorder` (WebM) and warns that slow machines may drop frames.
+- **Export reliability:**
+  - *Sync:* audio chunk timestamps and video frame timestamps both come from the same `t`. The export checks that the muxed audio and video durations match to within one frame before offering the file.
+  - *Memory:* when the browser supports `showSaveFilePicker`, the muxer streams straight to the chosen file on disk, so nothing large sits in memory. Otherwise it buffers in memory (about 150–250 MB at ~8 Mbps), with a warning. The encoder queue is throttled: the next frame isn't rendered until `encodeQueueSize` is small, so frames never pile up in memory.
+  - *Retry:* a failed or cancelled export releases its encoder and file and can be started again from the same page. There is no reload, and the loaded film and audio are reused. An optional "export range" (start/end time) re-renders just part of the film for checking a scene.
 
 ## 11. Definition of done
 
 - `/bholu` plays the full 2:45 with sound, captions and bubbles, with all 12 scenes as described.
-- The export produces a 1920×1080, 30 fps MP4 with AAC audio, the same length as the film, with the audio in sync.
+- The export produces a 1920×1080, 30 fps MP4 (4,950 frames for the 165 s film) with AAC audio, the same length as the film, with the audio in sync. A failed export can be retried without reloading.
+- The scene table in `score.ts` is checked in code: the bars sum to 66 and the film lasts 165 s.
+- Dropping a vocal file into the vocals slot plays it in sync, in both preview and export.
 - Seeking to any `t` twice gives the same frame.
 - `npm run typecheck` and `npm run build` pass, and the other routes are unchanged.
 - The look passes the anti-goals: reviewed scene by scene with screenshots, and fixed until it reads as a coherent clay-toy film.
