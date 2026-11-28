@@ -8,7 +8,7 @@
 // Everything here is pure and deterministic.
 import * as THREE from 'three';
 import { clamp } from '../../chaiwala/util';
-import type { Vec3 } from './character';
+import type { FaceControls, Vec3 } from './character';
 
 export type P3 = Vec3;
 export type Field = (x: number, y: number, z: number) => number;
@@ -86,6 +86,8 @@ export interface Sculpt {
   nrm: Float32Array;
   col: Float32Array;
   idx: Uint32Array;
+  /** Optional texture coordinates (see withUV). */
+  uv?: Float32Array;
 }
 
 // cube corners: bit 0 = +x, bit 1 = +y, bit 2 = +z
@@ -231,10 +233,23 @@ export function geoOf(s: Sculpt) {
   g.setAttribute('position', new THREE.BufferAttribute(s.pos.slice(), 3));
   g.setAttribute('normal', new THREE.BufferAttribute(s.nrm.slice(), 3));
   g.setAttribute('color', new THREE.BufferAttribute(s.col.slice(), 3));
+  if (s.uv) g.setAttribute('uv', new THREE.BufferAttribute(s.uv.slice(), 2));
   g.setIndex(new THREE.BufferAttribute(s.idx.slice(), 1));
   g.computeBoundingSphere();
   g.computeBoundingBox();
   return g;
+}
+
+/** The sculpt with texture coordinates computed per vertex from its position. */
+export function withUV<S extends Sculpt>(s: S, uvOf: (x: number, y: number, z: number) => [number, number]): S {
+  const n = s.pos.length / 3;
+  const uv = new Float32Array(n * 2);
+  for (let q = 0; q < n; q++) {
+    const [u, v] = uvOf(s.pos[q * 3], s.pos[q * 3 + 1], s.pos[q * 3 + 2]);
+    uv[q * 2] = u;
+    uv[q * 2 + 1] = v;
+  }
+  return { ...s, uv };
 }
 
 // ============================================================================================ skinning
@@ -290,7 +305,15 @@ export function skinWeights(pos: Float32Array, bones: readonly SkinBone[], claim
  * A skinned mesh over `joints` (all THREE.Bone, already in the rig under `root` in rest pose), bound now.
  * Returns the mesh and its skeleton (dispose the skeleton with the character).
  */
-export function skinnedOf(s: Sculpt & SkinData, mat: THREE.Material, bones: readonly SkinBone[], joints: Record<string, THREE.Object3D>, root: THREE.Object3D, name: string) {
+export function skinnedOf(
+  s: Sculpt & SkinData,
+  mat: THREE.Material,
+  bones: readonly SkinBone[],
+  joints: Record<string, THREE.Object3D>,
+  root: THREE.Object3D,
+  name: string,
+  shared?: THREE.Skeleton,
+) {
   const g = geoOf(s);
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(s.skinIndex.slice(), 4));
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(s.skinWeight.slice(), 4));
@@ -301,7 +324,8 @@ export function skinnedOf(s: Sculpt & SkinData, mat: THREE.Material, bones: read
   m.frustumCulled = false; // posed far from its bind-pose bounds
   root.add(m);
   root.updateMatrixWorld(true);
-  const skeleton = new THREE.Skeleton(bones.map((b) => joints[b.name] as THREE.Bone));
+  // several meshes (a body and its clothes) may share one skeleton built over the same bone list
+  const skeleton = shared ?? new THREE.Skeleton(bones.map((b) => joints[b.name] as THREE.Bone));
   m.bind(skeleton);
   return { mesh: m, skeleton };
 }
@@ -350,4 +374,39 @@ export function vcol(clayMat: THREE.MeshPhysicalMaterial) {
   clayMat.color.setRGB(1, 1, 1);
   clayMat.vertexColors = true;
   return clayMat;
+}
+
+/**
+ * The joints of a rig from rest positions in root space: each is created as a child of its parent
+ * (`parent[name]`, null for the root) with a local offset of child − parent. Parents must come first.
+ * Bones are THREE.Bone (needed for skinning), the rest plain Object3Ds.
+ */
+export function buildJoints(root: THREE.Object3D, rest: Record<string, P3>, parent: Record<string, string | null>, bones = true) {
+  const joints: Record<string, THREE.Object3D> = {};
+  for (const [name, w] of Object.entries(rest)) {
+    const o = bones ? new THREE.Bone() : new THREE.Object3D();
+    o.name = name;
+    const par = parent[name] ?? null;
+    if (par && !joints[par]) throw new Error(`joint ${name}: parent ${par} must come first`);
+    const pw = par ? rest[par] : ([0, 0, 0] as P3);
+    o.position.set(w[0] - pw[0], w[1] - pw[1], w[2] - pw[2]);
+    (par ? joints[par] : root).add(o);
+    joints[name] = o;
+  }
+  return joints;
+}
+
+/**
+ * Squash and stretch, applied once: the face rig's own squash is zeroed and the head joint is scaled
+ * instead, so the eyes and mouth stay glued to the sculpted head. Use the returned `face` in makeCharacter
+ * and call `squash(head, f)` from `extra` (the head is a joint, so apply() resets its scale).
+ */
+export function squashOnce(face: { set(f: FaceControls): void }) {
+  return {
+    face: { set: (f: FaceControls) => face.set(f.squash === 0 ? f : { ...f, squash: 0 }) },
+    squash(head: THREE.Object3D, f: FaceControls, amount = 1) {
+      const s = clamp(f.squash, -1, 1) * amount;
+      head.scale.set(head.scale.x * (1 + 0.07 * s), head.scale.y * (1 - 0.12 * s), head.scale.z * (1 + 0.07 * s));
+    },
+  };
 }

@@ -23,6 +23,7 @@ export const PAL = {
   shalwar: '#e8679a', // pink
   chappal: '#8a5232',
   irisBrown: '#6b3a1e', // big brown eyes
+  printDot: '#9a3d12', // the small dark-ochre dots of the kameez block print
   // Mithu, the rose-ringed parakeet
   mithu: '#43b649', // bright green
   mithuD: '#2c8a3a',
@@ -31,14 +32,28 @@ export const PAL = {
   ringPink: '#f07aa6',
   band: '#f6f4ee', // dentist's head-mirror band
   mirror: '#d9dee3',
+  mirrorRim: '#8b9198',
+  mirrorHole: '#2a2e33', // the sight hole in the middle of a dentist's head mirror
+  mithuBelly: '#86d46a', // paler yellow-green front
+  mithuTail: '#2f9e8a', // the long tail turns blue-green toward the tip
+  mithuLeg: '#a1909a', // grey-pink legs and toes
+  mithuIris: '#f2e6c4', // pale parakeet eyes
   // supporting cast
   fly: '#2b2f36',
   flyEye: '#a3262a',
   flyWing: '#d6e6f0',
+  flyStripe: '#474d58',
+  flyLeg: '#16181c',
+  flyLip: '#4a2a30',
   duck: '#f8f6f0',
   duckBill: '#f2a03a',
+  duckBillD: '#e0782a', // a deeper bill, for variety between the three ducks
+  duckCream: '#f3e9cf', // a creamier white, for variety
+  duckD: '#cfccc4', // shaded feathers, brows
   frog: '#5daa3c',
   frogBelly: '#d4e39a',
+  frogD: '#3c7a28', // back spots, lips
+  frogIris: '#e3b52a', // gold
   // faces (shared rig)
   eyeWhite: '#fbf9f4',
   pupil: '#121014',
