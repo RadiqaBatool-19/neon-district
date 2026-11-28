@@ -1,0 +1,104 @@
+// LOOK: one palette and one material kit for the whole film (spec §6).
+// A handmade clay-toy stop-motion set: soft matte clay with a light sheen, warm sun, saturated but warm colours.
+// Consistency rule: every character colour lives here, so there are no per-scene variants.
+import * as THREE from 'three';
+
+export const PAL = {
+  // Bholu, the water buffalo
+  bholu: '#4d5666', // slate blue-grey body
+  bholuD: '#3b4250', // shaded underside, hooves
+  bholuMuzzle: '#b89a9e', // lighter pinkish-grey muzzle
+  bholuNostril: '#5a3f45',
+  horn: '#efe2c4', // cream swept-back horns
+  hoof: '#2e3038',
+  // Munni, the girl
+  munniSkin: '#c98b62',
+  munniSkinD: '#a86d4a',
+  hair: '#231815', // dark braids
+  ribbon: '#d8262e', // red ribbons
+  kameez: '#f2a422', // marigold
+  shalwar: '#e8679a', // pink
+  chappal: '#8a5232',
+  irisBrown: '#6b3a1e', // big brown eyes
+  // Mithu, the rose-ringed parakeet
+  mithu: '#43b649', // bright green
+  mithuD: '#2c8a3a',
+  beak: '#d8322a', // red hooked beak
+  ringBlack: '#16161a',
+  ringPink: '#f07aa6',
+  band: '#f6f4ee', // dentist's head-mirror band
+  mirror: '#d9dee3',
+  // supporting cast
+  fly: '#2b2f36',
+  flyEye: '#a3262a',
+  flyWing: '#d6e6f0',
+  duck: '#f8f6f0',
+  duckBill: '#f2a03a',
+  frog: '#5daa3c',
+  frogBelly: '#d4e39a',
+  // faces (shared rig)
+  eyeWhite: '#fbf9f4',
+  pupil: '#121014',
+  irisDark: '#3a2a20',
+  mouthIn: '#5a1f22',
+  tongue: '#e0707a',
+  lip: '#a8606a',
+  blush: '#ff7f8a',
+  teethClean: '#fbfaf2', // bright white
+  teethDirty: '#b9b04a', // yellow-green
+  teethSpot: '#6e7a2a',
+  // props and world accents
+  brushPink: '#ff6fa8',
+  brushBlue: '#3fa0e8',
+  paste: '#ffffff',
+  pasteStripe: '#3ec0c8',
+  neem: '#7a5a34',
+  lota: '#c9893a',
+  pond: '#5aa8a0',
+  lily: '#4f9e48',
+  lotus: '#f4a7c3',
+  mud: '#8a6448',
+  mustard: '#f0c929',
+  brick: '#c08a5e',
+  keekar: '#5c7a3a',
+  sky: '#9fd4f0',
+  sunrise: '#ffcf9a',
+};
+
+/**
+ * The film's clay: matte with a light sheen (roughness ~0.6–0.75 per the art direction).
+ * Every character surface uses this, so the whole cast reads as one handmade set.
+ */
+export function clay(color: THREE.ColorRepresentation, rough = 0.68): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    roughness: rough,
+    metalness: 0,
+    sheen: 0.3,
+    sheenRoughness: 0.55,
+    sheenColor: new THREE.Color('#fff4ea'),
+  });
+}
+
+/**
+ * A texture painted by a 2D canvas callback. Without a DOM (tests in Node) it returns a 1×1 white
+ * DataTexture and never calls `draw`, so modules that build textures at construction still load.
+ */
+export function canvasTex(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void, srgb = true): THREE.Texture {
+  if (typeof document === 'undefined') {
+    const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  }
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const ctx = cv.getContext('2d');
+  if (ctx) draw(ctx);
+  const t = new THREE.CanvasTexture(cv);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
