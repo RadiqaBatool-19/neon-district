@@ -86,13 +86,14 @@ describe('encodeWav', () => {
 });
 
 describe('FilmAudio clock', () => {
-  const fakePort = (): AudioPort & { starts: number[]; gains: number[] } => {
+  const fakePort = (): AudioPort & { starts: number[]; gains: number[]; stops: () => number } => {
     const p = {
       starts: [] as number[],
       gains: [] as number[],
       load: vi.fn(),
       start: (offset: number) => void p.starts.push(offset),
       stop: vi.fn(),
+      stops: () => p.stop.mock.calls.length,
       setGain: (g: number) => void p.gains.push(g),
       resume: vi.fn(),
       close: vi.fn(),
@@ -150,17 +151,17 @@ describe('FilmAudio clock', () => {
     const port = fakePort();
     const a = new FilmAudio(stems(), () => clock, () => port);
     a.play(30);
-    const stops0 = port.stop.mock.calls.length;
+    const stops0 = port.stops();
     a.seek(165);
-    expect(port.stop.mock.calls.length).toBeGreaterThan(stops0);
+    expect(port.stops()).toBeGreaterThan(stops0);
     expect(port.starts).toEqual([30]);
     expect(a.playing).toBe(false);
     expect(a.time()).toBe(165);
     a.play(40);
     clock = 1;
-    const stops1 = port.stop.mock.calls.length;
+    const stops1 = port.stops();
     a.play(165);
-    expect(port.stop.mock.calls.length).toBeGreaterThan(stops1);
+    expect(port.stops()).toBeGreaterThan(stops1);
     expect(port.starts).toEqual([30, 40]);
     expect(a.playing).toBe(false);
     expect(a.time()).toBe(165);
