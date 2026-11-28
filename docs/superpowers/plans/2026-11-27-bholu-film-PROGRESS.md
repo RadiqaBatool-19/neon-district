@@ -16,7 +16,7 @@ Last updated: 2026-11-28 · Branch: `feat/bholu-film` (local only, not pushed)
 | 4 | Character core: interface, face rig, pose blending, clay look | ✅ Done, review approved | `153351b` |
 | 5 | Bholu | ✅ Done, review approved | `2332ee1` |
 | 6 | Munni, Mithu, fly, ducks, frog (and move the sculpt kit to `characters/sculpt.ts`) | ✅ Done, review approved | `88f0ecb`, `9511b8f` |
-| 7 | **Character showcase: STOP for the user's approval** | 🔄 In progress | |
+| 7 | **Character showcase: STOP for the user's approval** | ⏸️ Built and code-reviewed. **Waiting for the user's approval** of the screenshots in `docs/superpowers/showcase/`. Known visual weak spots: Bholu's chin flap, navy shadows and eye rings; Mithu's simple egg body; a hazy, grey grade. Do NOT start Task 8 until the user approves. | `5df2058` |
 | 8 | Acting system and props | ⏳ | |
 | 9 | Village pond world and morning sky | ⏳ | |
 | 10 | Effects | ⏳ | |
