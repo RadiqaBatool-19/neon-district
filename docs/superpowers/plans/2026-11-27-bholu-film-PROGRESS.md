@@ -13,7 +13,7 @@ Last updated: 2026-11-28 · Branch: `feat/bholu-film` (local only, not pushed)
 | 1 | Test harness, time grid, scene table | ✅ Done, review approved | `c229de8` |
 | 2 | Lyrics, dialogue, cards, music/SFX score | ✅ Done, review approved | `351d728`, `6c5221b` |
 | 3 | Audio: synth stems, mixing, vocal slot, guide track, player clock | ✅ Done, review approved after 1 fix round | `378c5c9`, `82878d9`, `e4f8297` |
-| 4 | Character core: interface, face rig, pose blending, clay look | 🔄 In progress | |
+| 4 | Character core: interface, face rig, pose blending, clay look | ✅ Done, review approved | `153351b` |
 | 5 | Bholu | 🔄 In progress | |
 | 6 | Munni, Mithu, fly, ducks, frog | ⏳ | |
 | 7 | **Character showcase: STOP for the user's approval** | ⏳ | |
