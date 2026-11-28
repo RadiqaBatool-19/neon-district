@@ -144,6 +144,18 @@ function capZ(r: number, theta: number, w = 32, h = 12) {
   return g;
 }
 
+/** Blend every normal of `g` toward `dir` by `k` (0 keeps them, 1 makes them all `dir`). */
+function bendNormals(g: THREE.BufferGeometry, dir: THREE.Vector3, k: number) {
+  const nrm = g.attributes.normal;
+  const v = new THREE.Vector3();
+  const d = dir.clone().normalize();
+  for (let i = 0; i < nrm.count; i++) {
+    v.fromBufferAttribute(nrm, i).lerp(d, k).normalize();
+    nrm.setXYZ(i, v.x, v.y, v.z);
+  }
+  nrm.needsUpdate = true;
+}
+
 const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, name = '') => {
   const m = new THREE.Mesh(geo, mat);
   m.name = name;
@@ -262,6 +274,11 @@ export function buildFace(opts: FaceOpts): { group: THREE.Group; set(f: FaceCont
   const ballGeo = new THREE.SphereGeometry(r, 36, 24);
   const upperLidGeo = new THREE.SphereGeometry(r * 1.07, 36, 14, 0, Math.PI * 2, 0, LID_T);
   const lowerLidGeo = new THREE.SphereGeometry(r * 1.06, 36, 14, 0, Math.PI * 2, Math.PI - LID_T, LID_T);
+  // The lids are shells round the eyeball, so where they ring an open eye their true normals point out
+  // sideways and they shade as dark circles round the eyes. Bend the normals halfway toward the face's
+  // forward direction (as seen from each lid at its open rest angle) so lids shade like the skin they grow from.
+  bendNormals(upperLidGeo, new THREE.Vector3(0, -Math.sin(1.2), Math.cos(1.2)), 0.5);
+  bendNormals(lowerLidGeo, new THREE.Vector3(0, Math.sin(1.06), Math.cos(1.06)), 0.5);
   const rimGeo = (rad: number, thick: number, y: number) => {
     const g = new THREE.TorusGeometry(rad, thick, 8, 28, Math.PI);
     g.rotateX(Math.PI / 2); // front half-circle in the XZ plane

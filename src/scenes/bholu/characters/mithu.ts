@@ -109,8 +109,12 @@ function headField(x: number, y: number, z: number) {
 }
 function paintHead(x: number, y: number, z: number, out: THREE.Color) {
   out.copy(C.green);
-  // the black chin stripe of a rose-ringed parakeet, from under the beak down to the ring
-  if (Math.abs(x) < 0.011 && z > 0.02 && y < 0.012 && y > -0.03) out.copy(C.black);
+  // the black chin stripe of a rose-ringed parakeet, from under the beak down to the ring: a slim, soft-edged
+  // stripe that narrows toward the beak, so it reads as markings and not as an open mouth
+  if (z > 0.02 && y < 0.008 && y > -0.03) {
+    const half = 0.0035 + 0.0035 * sm(0.008, -0.03, y);
+    out.lerp(C.black, 0.85 * sm(half + 0.002, half - 0.001, Math.abs(x)));
+  }
   mottled(out, x, y, z, 0.035);
 }
 

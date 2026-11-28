@@ -156,4 +156,14 @@ describe('Bholu', () => {
     expect(world(c.joints.jaw).y).toBeLessThan(y0 - 0.05);
     c.dispose();
   });
+  it('squash is applied once: on the head joint, not again inside the face rig', () => {
+    const c = buildBholu();
+    c.apply({ joints: {}, face: { squash: 1 } });
+    expect(c.joints.head.scale.y).toBeLessThan(0.95);
+    const inner = c.root.getObjectByName('face')!.children[0];
+    expect(inner.scale.toArray()).toEqual([1, 1, 1]);
+    c.apply({ joints: {}, face: {} });
+    expect(c.joints.head.scale.toArray()).toEqual([1, 1, 1]);
+    c.dispose();
+  });
 });

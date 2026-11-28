@@ -32,6 +32,7 @@ import {
   skinWeights,
   smax,
   smin,
+  squashOnce,
   surfaceAlong,
   bez,
   type Field,
@@ -576,6 +577,7 @@ export function buildBholu(): Character {
   const lowerLip = face.group.getObjectByName('lipLower') as THREE.Mesh;
   const lipRest = minY(lowerLip);
 
+  const { face: faceOnce, squash } = squashOnce(face);
   const px = (p: Pose, n: string, i: 0 | 1 | 2) => p.joints[n]?.[i] ?? 0;
   const extra = (p: Pose, f: FaceControls) => {
     // jaw and mouth cavity follow the lips
@@ -595,12 +597,11 @@ export function buildBholu(): Character {
       e.rotation.x -= pitch * 0.5;
       e.rotation.z += -roll * 0.45 + side * perk;
     });
-    // a little squash and stretch of the whole head
-    const s = clamp(f.squash, -1, 1);
-    head.scale.set(1 + 0.05 * s, 1 - 0.08 * s, 1 + 0.05 * s);
+    // squash and stretch, applied once: on the head joint (the face rig's own squash is zeroed)
+    squash(head, f);
   };
 
-  const ch = makeCharacter({ name: 'bholu', root, joints, anchors, face, extra });
+  const ch = makeCharacter({ name: 'bholu', root, joints, anchors, face: faceOnce, extra });
   ch.apply({ joints: {}, face: {} });
   const dispose = ch.dispose;
   ch.dispose = () => {

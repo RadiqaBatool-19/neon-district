@@ -76,6 +76,11 @@ export const PAL = {
   lily: '#4f9e48',
   lotus: '#f4a7c3',
   mud: '#8a6448',
+  mudWet: '#6a4b38', // the dark wet mud right at the water's edge, where Bholu wallows
+  bank: '#a88560', // the dry, sun-baked pond bank
+  grass: '#7fa646', // short village grass
+  grassD: '#5d8a38',
+  pebble: '#b9ab98',
   mustard: '#f0c929',
   brick: '#c08a5e',
   keekar: '#5c7a3a',

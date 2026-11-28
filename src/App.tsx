@@ -8,6 +8,7 @@ const HomePage = lazy(() => import('./pages/HomePage'));
 const CyberpunkCityPage = lazy(() => import('./pages/CyberpunkCityPage'));
 const DigitalTwinPage = lazy(() => import('./pages/DigitalTwinPage'));
 const ChaiwalaPage = lazy(() => import('./pages/ChaiwalaPage'));
+const BholuPage = lazy(() => import('./pages/BholuPage'));
 
 export default function App() {
   return (
@@ -41,6 +42,14 @@ export default function App() {
         element={
           <Suspense fallback={<LoadingScreen variant="neutral" label="Brewing the chai" />}>
             <ChaiwalaPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/bholu"
+        element={
+          <Suspense fallback={<LoadingScreen variant="neutral" label="Waking Bholu" />}>
+            <BholuPage />
           </Suspense>
         }
       />
