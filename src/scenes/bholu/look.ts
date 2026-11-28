@@ -10,7 +10,10 @@ export const PAL = {
   bholuMuzzle: '#b89a9e', // lighter pinkish-grey muzzle
   bholuNostril: '#5a3f45',
   horn: '#efe2c4', // cream swept-back horns
+  hornBase: '#c8b48c', // horn root, where the cream darkens into the skull
   hoof: '#2e3038',
+  bholuSock: '#7a8292', // the paler "stockings" water buffalo have on their lower legs
+  bholuIris: '#4a2e20', // big dark-brown buffalo eyes
   // Munni, the girl
   munniSkin: '#c98b62',
   munniSkinD: '#a86d4a',
