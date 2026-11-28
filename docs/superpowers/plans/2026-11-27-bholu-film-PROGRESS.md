@@ -1,6 +1,6 @@
 # Bholu film: build progress
 
-Last updated: 2026-11-27 · Branch: `feat/bholu-film` (local only, not pushed)
+Last updated: 2026-11-28 · Branch: `feat/bholu-film` (local only, not pushed)
 
 - **Plan:** `docs/superpowers/plans/2026-11-27-bholu-film.md` (18 tasks)
 - **Design / spec:** `docs/superpowers/specs/2026-11-27-bholu-film-design.md`
@@ -12,8 +12,8 @@ Last updated: 2026-11-27 · Branch: `feat/bholu-film` (local only, not pushed)
 |---|---|---|---|
 | 1 | Test harness, time grid, scene table | ✅ Done, review approved | `c229de8` |
 | 2 | Lyrics, dialogue, cards, music/SFX score | ✅ Done, review approved | `351d728`, `6c5221b` |
-| 3 | Audio: synth stems, mixing, vocal slot, guide track, player clock | 🔧 Built (`378c5c9`). Review found 1 bug, fix in progress (see below) | `378c5c9` |
-| 4 | Character core: interface, face rig, pose blending, clay look | ⏳ | |
+| 3 | Audio: synth stems, mixing, vocal slot, guide track, player clock | ✅ Done, review approved after 1 fix round | `378c5c9`, `82878d9`, `e4f8297` |
+| 4 | Character core: interface, face rig, pose blending, clay look | 🔄 In progress | |
 | 5 | Bholu | ⏳ | |
 | 6 | Munni, Mithu, fly, ducks, frog | ⏳ | |
 | 7 | **Character showcase: STOP for the user's approval** | ⏳ | |
@@ -35,12 +35,10 @@ Last updated: 2026-11-27 · Branch: `feat/bholu-film` (local only, not pushed)
 
 1. Open Claude Code in `D:\Personal\Personal\Cyper city\neon-district` and run `git checkout feat/bholu-film`.
 2. Say: *"Continue the Bholu film build from `docs/superpowers/plans/2026-11-27-bholu-film-PROGRESS.md`, using subagent-driven development."*
-3. Check `git log --oneline` and `git status`. Task 3 is committed (`378c5c9`), but one review fix may be unfinished:
-   - **The bug:** in `src/scenes/bholu/audio.ts`, `play()` and `seek()` to the end (t ≥ 165) while playing set `playing=false` without stopping the old audio source, so the sound keeps going.
-   - **The fix:** always stop the current source before the conditional start. Also reset or reject `play()` after `dispose()`, and make the "suspended context" clock test assert `playing===true` with a frozen clock.
-   - **The test:** in `__tests__/mix.test.ts`, while playing, `seek(165)` and `play(165)` must stop the port, with `playing===false` and `time()===165`.
-   - **If there is no `fix(bholu): …` commit after `378c5c9`,** do this fix first (discard any half-done uncommitted edits to `audio.ts` / `mix.test.ts`), have it re-reviewed, and then start Task 4.
-   - **Otherwise,** start at the first ⏳ task in the table above.
+3. Check `git log --oneline` and `git status`. The task marked 🔄 may have been interrupted:
+   - **If its commit (the subject is in the plan's task, e.g. `feat(bholu): character interface…`) is missing,** discard its uncommitted files and redo the task from its brief.
+   - **If its commit exists but is not marked reviewed,** run its review first.
+   - **Then** continue with the first ⏳ task.
 4. The detailed ledger (per-task reports, review files) lives in `.superpowers/sdd/2026-11-27-bholu-film/progress.md`. It is git-ignored local scratch and survives as long as the folder isn't cleaned. This file is the committed copy of what matters.
 
 ## Decisions made during the build (binding on later tasks)
