@@ -934,13 +934,16 @@ interface Wisp {
 }
 
 function buildMist(): { group: THREE.Group; wisps: Wisp[]; mat: THREE.SpriteMaterial } {
-  const tex = canvasTex(64, 32, (ctx) => {
-    const gr = ctx.createRadialGradient(32, 16, 0, 32, 16, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,1)');
-    gr.addColorStop(0.5, 'rgba(255,255,255,0.45)');
+  // a round soft puff (the sprite's scale makes it a long low ellipse): it fades to nothing well inside every edge
+  // of the texture, so a wisp never shows a hard rectangular rim
+  const tex = canvasTex(64, 64, (ctx) => {
+    const gr = ctx.createRadialGradient(32, 32, 0, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(255,255,255,0.9)');
+    gr.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+    gr.addColorStop(0.7, 'rgba(255,255,255,0.15)');
     gr.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = gr;
-    ctx.fillRect(0, 0, 64, 32);
+    ctx.fillRect(0, 0, 64, 64);
   });
   const m = new THREE.SpriteMaterial({ map: tex, color: '#fff1e2', transparent: true, depthWrite: false, opacity: 0 });
   const g = new THREE.Group();

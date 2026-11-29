@@ -17,13 +17,15 @@
 // - Bholu yawns on his wallow PLACES.bankMud facing the camera side (ry −0.3, a little toward Munni); he sleeps
 //   and wakes in the pond at PLACES.pondSwim, the water at his mouth, then wades out to the wallow in 3c.
 // - Munni's mark for the yawn is MUNNI_MARK, left of him, facing him. She splashes him from the bank in 3a.
-// - The fly zips in from the right, spins dizzy in the cloud by his mouth and drops onto PLACES.lilyFly.
+// - The fly zips in from the right through the cloud by his mouth, reels out over the water, spins dizzy for a
+//   beat above and short of PLACES.lilyFly, and drops onto it.
 import * as THREE from 'three';
 import { B, BEAT, SFX } from '../score';
 import { PLACES, WATER_Y, heightAt } from '../world';
 import { registerHolds, registerSpots, type Hold } from '../props';
 import { registerShotCams, type CamAnchors, type ShotCam, type View } from '../film';
 import { registerTracks, type Track } from './tracks';
+import { MUNNI_SET_DOWN_LOTA } from './states';
 import { registerReplays } from './timemap';
 
 /** Scene 4a replays scene 1's yawn this much later (16 bars, 40 s). */
@@ -55,9 +57,11 @@ const SPLASH2 = ground(-0.6, -3.1);
 const RY_SPLASH1 = 2.56;
 const RY_SPLASH2 = 2.52;
 
-/** The fly's path in scene 1: in from the right, the dizzy spin in the cloud by his mouth, the pad. */
+/** The fly's path in scene 1: in from the right, through the cloud by his mouth, the dizzy spin over the water
+ * (toward the pad, so the faint is a fall more than a fling), the pad. */
 const FLY_IN: XYZ = { x: 3.6, y: 1.5, z: -1.5 };
-const FLY_CLOUD: XYZ = { x: 1.0, y: 1.3, z: -1.45 }; // the cloud's right edge, so the cloud never hides the fly
+const FLY_CLOUD: XYZ = { x: 0.75, y: 1.2, z: -1.2 };
+const FLY_DIZZY: XYZ = { x: 1.45, y: 1.4, z: -3.0 };
 const FLY_PAD: XYZ = { x: PLACES.lilyFly.x, y: PLACES.lilyFly.y + 0.03, z: PLACES.lilyFly.z };
 const FLY_RY = -Math.PI / 2;
 const DIZZY_R = 0.12;
@@ -74,10 +78,18 @@ const [FAINT] = SFX.faint;
 const [BONK] = SFX.bonk;
 /** The fly starts in off-frame a moment before its buzz is heard. */
 const FLY_T0 = BUZZ.t - 0.325;
-const DIZZY_T0 = B(1, 1.5);
 /** faint_drop lands at 0.6 of its length: on the bonk, ending on the bar line (bar 2). */
 const DROP_T1 = B(2);
 const DROP_T0 = (BONK.t - 0.6 * DROP_T1) / 0.4;
+/** One beat of dizzy spin before the drop (the faint SFX, the X-eyes, falls inside it). */
+const DIZZY_T0 = DROP_T0 - BEAT;
+/** Into the cloud, then reeling out of it. */
+const CLOUD_T = DIZZY_T0 - 0.35;
+
+/** Munni's lota set-down (3a, after the second splash): set_down is lowest at half its length. */
+const SET_DOWN_T0 = B(10, 2);
+const SET_DOWN_DUR = 1.4;
+const LOTA_DOWN_T = SET_DOWN_T0 + SET_DOWN_DUR / 2;
 
 const SPLASHES = SFX.splash.filter((e) => e.t >= B(7) && e.t < B(11)).map((e) => e.t);
 const QUACKS4 = SFX.quack.filter((e) => e.t >= B(16) && e.t < B(21)).map((e) => e.t);
@@ -93,12 +105,13 @@ const TAKE_BHOLU: Track[] = [{ who: 'bholu', state: 'yawning', t0: -YAWN_LEAD, t
 const TAKE_MUNNI: Track[] = [
   // her eyes go wide as his mouth opens ("oh no, oh no!"), then the double-take with the bubble (1c)
   { who: 'munni', state: 'idle', t0: -YAWN_LEAD, t1: B(2), p: P(MUNNI_MARK, MUNNI_RY, { alarm: 1 }) },
-  { who: 'munni', state: 'shocked', t0: B(2), t1: B(3), p: P(MUNNI_MARK, MUNNI_RY) },
+  { who: 'munni', state: 'shocked', t0: B(2), t1: B(3), p: P(MUNNI_MARK, MUNNI_RY, { cheeks: 1 }) },
 ];
 const TAKE_FLY: Track[] = [
-  { who: 'fly', state: 'buzz', t0: FLY_T0, t1: DIZZY_T0, p: travel(FLY_IN, FLY_CLOUD, FLY_RY) },
-  { who: 'fly', state: 'dizzy_spin', t0: DIZZY_T0, t1: DROP_T0, p: P(FLY_CLOUD, FLY_RY, { r: DIZZY_R }) },
-  { who: 'fly', state: 'faint_drop', t0: DROP_T0, t1: DROP_T1, p: travel(FLY_CLOUD, FLY_PAD, FLY_RY) },
+  { who: 'fly', state: 'buzz', t0: FLY_T0, t1: CLOUD_T, p: travel(FLY_IN, FLY_CLOUD, FLY_RY) },
+  { who: 'fly', state: 'buzz', t0: CLOUD_T, t1: DIZZY_T0, p: travel(FLY_CLOUD, FLY_DIZZY, FLY_RY - 0.6) },
+  { who: 'fly', state: 'dizzy_spin', t0: DIZZY_T0, t1: DROP_T0, p: P(FLY_DIZZY, FLY_RY - 0.6, { r: DIZZY_R }) },
+  { who: 'fly', state: 'faint_drop', t0: DROP_T0, t1: DROP_T1, p: travel(FLY_DIZZY, FLY_PAD, FLY_RY - 0.6) },
 ];
 const shift = (list: Track[], dt: number): Track[] => list.map((tr) => ({ ...tr, t0: tr.t0 + dt, t1: tr.t1 + dt }));
 
@@ -144,12 +157,15 @@ const SCENE3: Track[] = [
   { who: 'munni', state: 'idle', t0: SPLASHES[0] + 0.7, t1: B(7, 3), p: P(SPLASH1, RY_SPLASH1) },
   { who: 'munni', state: 'walk', t0: B(7, 3), t1: B(8, 3), p: travel(SPLASH1, SPLASH2, 1.96, { skip: 1 }) },
   { who: 'munni', state: 'splash', t0: SPLASHES[1] - 0.5, t1: SPLASHES[1] + 0.7, p: P(SPLASH2, RY_SPLASH2, { hit: 0.5 / 1.2 }) },
-  { who: 'munni', state: 'idle', t0: SPLASHES[1] + 0.7, t1: B(11, 2), p: P(SPLASH2, RY_SPLASH2) },
+  { who: 'munni', state: 'idle', t0: SPLASHES[1] + 0.7, t1: SET_DOWN_T0, p: P(SPLASH2, RY_SPLASH2) },
+  // she crouches and sets the lota down by her right foot (the hold moves to the bank at the bottom of it)
+  { who: 'munni', state: 'set_down', t0: SET_DOWN_T0, t1: SET_DOWN_T0 + SET_DOWN_DUR, p: P(SPLASH2, RY_SPLASH2) },
+  { who: 'munni', state: 'idle', t0: SET_DOWN_T0 + SET_DOWN_DUR, t1: B(11, 2), p: P(SPLASH2, RY_SPLASH2) },
   // 3b: "Smile, Bholu!" — and at the grin, a polite wince
   { who: 'munni', state: 'idle', t0: B(11, 2), t1: B(12, 1), p: P(SPLASH2, 1.2, { wince: 1 }) }, // the wince is for us: she turns to the camera
   // 3c: she steps back up to her mark as he wades out, and watches the stretch (her eyes go wide at B(15): shadow)
   { who: 'munni', state: 'idle', t0: B(12, 1), t1: B(12, 2), p: P(SPLASH2, 1.2) }, // turns, watching him come out
-  { who: 'munni', state: 'walk', t0: B(12, 2), t1: B(13), p: travel(SPLASH2, MUNNI_MARK, -0.17, { skip: 0.3 }) },
+  { who: 'munni', state: 'walk', t0: B(12, 2), t1: B(13), p: travel(SPLASH2, MUNNI_MARK, -0.17, { skip: 0.3, ry1: 0.6 }) }, // turning as she arrives
   { who: 'munni', state: 'idle', t0: B(13), t1: B(15), p: P(MUNNI_MARK, MUNNI_RY) },
 ];
 
@@ -183,13 +199,21 @@ export const ACT1_TRACKS: Track[] = [
 
 // ============================================================================================ Munni's lota
 
-/** The lota set down on the bank by the water (where it sits in scenes 1 and 4 too). */
-const LOTA_SPOT = ground(-0.25, -2.85);
+/** The lota set down on the bank by the water's edge (where it sits in scenes 1 and 4 too): exactly where her
+ * hand puts it at the bottom of set_down (MUNNI_SET_DOWN_LOTA in her root frame), stood upright. */
+const LOTA_SPOT = (() => {
+  const [lx, , lz] = MUNNI_SET_DOWN_LOTA.pos;
+  const c = Math.cos(RY_SPLASH2);
+  const sn = Math.sin(RY_SPLASH2);
+  const x = SPLASH2.x + lx * c + lz * sn;
+  const z = SPLASH2.z - lx * sn + lz * c;
+  return { x, y: heightAt(x, z), z, ry: RY_SPLASH2 + MUNNI_SET_DOWN_LOTA.rotY };
+})();
 export const ACT1_HOLDS: Hold[] = [
   { prop: 'lota', who: 'world', anchor: 'lotaBank', t: -100 }, // the cold open: already on the bank
   { prop: 'lota', who: 'world', anchor: 'hidden', t: B(3) }, // earlier that morning: not brought yet
   { prop: 'lota', who: 'munni', anchor: 'handR', t: B(6) }, // she carries it down the path (off stage)
-  { prop: 'lota', who: 'world', anchor: 'lotaBank', t: B(10, 3) }, // sets it down after the second splash
+  { prop: 'lota', who: 'world', anchor: 'lotaBank', t: LOTA_DOWN_T }, // set down at the bottom of her crouch
 ];
 
 // ============================================================================================ cameras
@@ -208,7 +232,8 @@ const dolly = (p0: THREE.Vector3, p1: THREE.Vector3, t0: THREE.Vector3, t1: THRE
 const SLEEP_FACE = V(ASLEEP.x, WATER_Y + 0.12, ASLEEP.z + 1.0);
 const MUNNI_FACE = V(MUNNI_MARK.x, MUNNI_MARK.y + 1.02, MUNNI_MARK.z);
 
-const CAMS: Record<string, ShotCam> = {
+/** The shot cameras 1a…4b (exported for the tests). */
+export const ACT1_CAMS: Readonly<Record<string, ShotCam>> = {
   // 1a: medium close-up, slightly low and to his left: the slow, wide yawn, the dirty teeth
   '1a': (k) => dolly(V(0.8, 1.02, 0.8), V(0.72, 1.0, 0.45), V(0.42, 1.03, -1.6), V(0.42, 1.0, -1.6), k, 32, 1.4),
   // 1b: three-quarter from the front right: his face on the left, the pad behind his shoulder on the right; the
@@ -218,15 +243,16 @@ const CAMS: Record<string, ShotCam> = {
   '1c': (k) => dolly(MUNNI_FACE.clone().add(V(0.42, 0.03, 1.4)), MUNNI_FACE.clone().add(V(0.36, 0.02, 1.2)), MUNNI_FACE.clone().add(V(0, -0.12, 0)), MUNNI_FACE.clone().add(V(0, -0.1, 0)), k, 30, 1.5),
   // 2a (after the rewind, under "Earlier that morning…"): the pond at dawn, high and wide
   '2a': (k) => dolly(V(-2.6, 2.4, 2.6), V(-2.4, 2.3, 2.2), V(0.6, 0.0, -6.2), V(0.5, 0.0, -6.2), k, 40, 0.3),
-  // 2b: sunrise over the fields, the rooster crowing on the roof against the low sun; easing back to the pond mist
+  // 2b: sunrise: the sun disc just clear of the roof on the left, the rooster crowing on the parapet beside it,
+  // the fields beyond; a slow crane down, so the sun visibly lifts over the roofline (it climbs too, dayAt)
   '2b': (k) => {
     const roof = V(PLACES.roosterRoof.x, PLACES.roosterRoof.y + 0.25, PLACES.roosterRoof.z);
-    return dolly(V(-4.6, 2.9, -3.4), V(-4.2, 2.8, -3.9), V(-10.5, 2.9, 2.6), V(-10.0, 2.8, 3.4), k, 42, 0.4, roof);
+    return dolly(V(-4.3, 3.35, -1.8), V(-4.45, 3.05, -1.95), V(-12.0, 3.75, 4.54), V(-12.1, 3.6, 4.4), k, 40, 0.3, roof);
   },
   // 2c: low over the water, a slow push in on Bholu asleep; the ducks paddle behind him, the frog on its pad left
   '2c': (k) => dolly(V(1.15, 0.42, -1.8), V(0.75, 0.25, -3.0), SLEEP_FACE.clone().add(V(-0.3, 0.05, -0.6)), SLEEP_FACE.clone().add(V(-0.05, 0.02, -0.25)), k, 34, 1.2, SLEEP_FACE),
   // 3a: from the bank on his left: Munni (left) splashing from the bank, Bholu (right) waking in the water
-  '3a': (k, _l, a) => dolly(V(2.9, 1.15, -2.0), V(2.3, 0.85, -2.6), V(-0.45, 0.35, -4.1), V(-0.1, 0.2, -4.4), k, 36, 0.8, lerpV(a.munniHead, SLEEP_FACE, 0.55 + 0.45 * k)),
+  '3a': (k, _l, a) => dolly(V(2.9, 1.15, -2.0), V(2.3, 0.85, -2.6), V(-0.45, 0.35, -4.1), V(-0.35, 0.22, -4.3), k, 36, 0.8, lerpV(a.munniHead, SLEEP_FACE, 0.55 + 0.45 * k)),
   // 3b: a two-shot from the bank: the proud grin in the water, Munni (left, in profile) wincing
   '3b': (k) => dolly(V(1.15, 0.95, -0.9), V(1.0, 0.9, -1.2), V(-0.1, 0.55, -4.0), V(-0.05, 0.55, -4.0), k, 32, 0.8, V(0.3, 0.45, -4.3)),
   // 3c: from the land, medium-wide: he wades out toward us and stretches; she steps back to her mark
@@ -241,10 +267,10 @@ const CAMS: Record<string, ShotCam> = {
 // ============================================================================================ register
 
 registerTracks(ACT1_TRACKS);
-registerSpots({ lotaBank: { pos: [LOTA_SPOT.x, LOTA_SPOT.y, LOTA_SPOT.z], rot: [0, 0.4, 0] } });
+registerSpots({ lotaBank: { pos: [LOTA_SPOT.x, LOTA_SPOT.y, LOTA_SPOT.z], rot: [0, LOTA_SPOT.ry, 0] } });
 registerHolds(ACT1_HOLDS);
 registerReplays([{ performers: ['bholu', 'munni', 'fly'], fx: ['stinkCloud', 'faintStars'], t0: B(16), t1: B(19), offset: YAWN_OFFSET }]);
-registerShotCams(CAMS);
+registerShotCams(ACT1_CAMS);
 
 /** For the tests: the scene-1 take's times. */
 export const ACT1_TIMES = Object.freeze({ STINK: STINK.t, BUZZ: BUZZ.t, FAINT: FAINT.t, BONK: BONK.t, DROP_T0, DROP_T1, BEAT });

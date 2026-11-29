@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { ACT1_TRACKS, ACT1_HOLDS, YAWN_OFFSET } from '../acting/act1';
+import { ACT1_CAMS, ACT1_TRACKS, ACT1_HOLDS, YAWN_OFFSET } from '../acting/act1';
 import { TRACKS, poseAt, placementAcross, teethAt, type Track } from '../acting/tracks';
 import { REPLAYS, fxTimeFor, poseTimeFor } from '../acting/timemap';
-import { holderAt, propVisibleAt } from '../props';
+import { HANDOFF, holderAt, propVisibleAt, propWorldAt } from '../props';
+import { buildMunni } from '../characters/munni';
+import { STATES } from '../acting/states';
 import { BUBBLES } from '../lyrics';
 import { B, SCENES, SFX } from '../score';
 import { view, SHOTS, type CamAnchors } from '../film';
@@ -22,7 +24,7 @@ const rootOf = (who: Track['who'], t: number) => poseAt(who, t).root!.pos;
 describe('act 1: one performance, replayed', () => {
   it('is registered on import', () => {
     for (const tr of ACT1_TRACKS) expect(TRACKS()).toContain(TRACKS().find((x) => x.who === tr.who && x.t0 === tr.t0 && x.state === tr.state));
-    expect(REPLAYS).toEqual([{ performers: ['bholu', 'munni', 'fly'], fx: ['stinkCloud', 'faintStars'], t0: B(16), t1: B(19), offset: YAWN_OFFSET }]);
+    expect(REPLAYS).toContainEqual({ performers: ['bholu', 'munni', 'fly'], fx: ['stinkCloud', 'faintStars'], t0: B(16), t1: B(19), offset: YAWN_OFFSET });
     expect(YAWN_OFFSET).toBe(B(16));
   });
 
@@ -167,6 +169,47 @@ describe('act 1: the beats', () => {
     expect(holderAt('lota', B(18))!.anchor).toBe(holderAt('lota', B(1))!.anchor);
   });
 
+  it('the lota does not jump when she sets it down (hand to bank, at the bottom of her crouch)', () => {
+    const m = buildMunni();
+    const t0 = holderAt('lota', B(12))!.t;
+    expect(t0).toBeGreaterThan(B(10));
+    expect(t0).toBeLessThan(B(11));
+    expect(ACT1_TRACKS.find((tr) => tr.who === 'munni' && tr.state === 'set_down' && Math.abs(tr.t0 + (tr.t1 - tr.t0) / 2 - t0) < 1e-9)).toBeTruthy();
+    const at = (t: number) => {
+      m.apply(poseAt('munni', t));
+      m.root.updateMatrixWorld(true);
+      return new THREE.Vector3().setFromMatrixPosition(propWorldAt('lota', t, { munni: m }));
+    };
+    let prev = at(t0 - 0.2);
+    let maxStep = 0;
+    for (let t = t0 - 0.2 + 1 / 60; t <= t0 + HANDOFF + 0.2; t += 1 / 60) {
+      const p = at(t);
+      maxStep = Math.max(maxStep, p.distanceTo(prev));
+      prev = p;
+    }
+    expect(maxStep).toBeLessThan(0.05);
+    // and it ends on the ground
+    expect(at(t0 + 1).y).toBeCloseTo(at(t0 + 2).y, 6);
+    m.dispose();
+  }, 30000);
+
+  it("1c's double-take puts her hands on her cheeks", () => {
+    const m = buildMunni();
+    const tr = ACT1_TRACKS.find((x) => x.who === 'munni' && x.state === 'shocked' && x.t0 === B(2))!;
+    expect(tr.p!.cheeks).toBe(1);
+    m.apply(poseAt('munni', B(2) + 1.5));
+    m.root.updateMatrixWorld(true);
+    const mouth = m.anchors.mouth.getWorldPosition(new THREE.Vector3());
+    for (const h of [m.anchors.handL, m.anchors.handR]) {
+      const p = h.getWorldPosition(new THREE.Vector3());
+      expect(p.distanceTo(mouth)).toBeLessThan(0.12);
+      expect(Math.abs(p.y - mouth.y)).toBeLessThan(0.07);
+    }
+    // without the param, shocked is the old pose
+    expect(STATES.munni.shocked(1, 2.5, {})).toEqual(STATES.munni.shocked(1, 2.5, { cheeks: 0 }));
+    m.dispose();
+  }, 30000);
+
   it('the lotus wilts as the shockwave reaches it and is upright before scene 4', () => {
     expect(lotusDroop(B(16), 0, -8)).toBe(0);
     expect(lotusDroop(B(19), 0, -8)).toBe(1);
@@ -190,7 +233,13 @@ describe('act 1: cameras', () => {
   it('every shot 1a–4b has a real camera, pure in its inputs', () => {
     for (const s of SHOTS.filter((x) => x.scene <= 4)) {
       const t = (s.t0 + s.t1) / 2;
+      expect(ACT1_CAMS, s.name).toHaveProperty(s.name);
+      const lin = (t - s.t0) / (s.t1 - s.t0);
+      const own = ACT1_CAMS[s.name](lin * lin * (3 - 2 * lin), lin, A);
       const a = view(t, A);
+      // the registered camera is the one view() uses (not the placeholder)
+      expect(a.pos.toArray()).toEqual(own.pos.toArray());
+      expect(a.target.toArray()).toEqual(own.target.toArray());
       const b = view(t, A);
       expect(SHOTS[a.shot].name).toBe(s.name);
       expect(a.pos.toArray()).toEqual(b.pos.toArray());

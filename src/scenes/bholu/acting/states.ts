@@ -435,6 +435,15 @@ const breathM = (l: number): J => ({ spine: [0.012 * Math.sin(l * 2.3), 0, 0], h
 const ARMS_DOWN: J = { armL_upper: [0, 0, 0.1], armR_upper: [0, 0, -0.1] };
 const MUNNI_FACE = { happy: { mouth: { smile: 1 }, browUp: 0.3, blush: 0.3 } as Partial<FaceControls> };
 
+/** shocked{cheeks}: arm angles putting her hands on her cheeks (fitted against the rig; the right arm mirrors). */
+const CHEEK_UPPER: Vec3 = [-1.599, -0.886, 0.492];
+const CHEEK_LOWER: Vec3 = [-1.38, 0.366, 0];
+/** set_down at its lowest: a deep crouch, the right hand by the right foot (fitted so a held lota's base meets the ground). */
+const SET_DOWN_J: J = { spine: [0.95, 0, 0], head: [-0.35, 0, 0], legL_upper: [-1.5, 0, 0], legR_upper: [-1.5, 0, 0], legL_lower: [2.4, 0, 0], legR_lower: [2.4, 0, 0], armR_upper: [-0.45, 0, -0.3], armR_lower: [-0.15, 0, 0], armL_upper: [-0.3, 0, 0.35], armL_lower: [-0.8, 0, 0] };
+const SET_DOWN_DROP = 0.229;
+/** Where the lota held in her right hand stands at the bottom of set_down, in her root frame (x, y, z; its yaw). */
+export const MUNNI_SET_DOWN_LOTA = Object.freeze({ pos: Object.freeze([-0.308, 0.022, -0.005] as Vec3), rotY: 0.044 });
+
 const MUNNI: Record<string, StateFn> = {
   idle: (l, _d, p) => {
     // optional moods (Task 12): p.alarm 0 … 1 eyes go wide (3c "oh no, oh no!"), p.wince 0 … 1 a polite wince (3b)
@@ -497,18 +506,21 @@ const MUNNI: Record<string, StateFn> = {
   },
   shocked: (l, d, p) => {
     // a big dramatic double-take: a glance, a glance back, then hands to her cheeks
+    // p.cheeks 0 … 1 (optional, Task 12 fix): the hands land flat on her cheeks (angles fitted against the rig)
     const glance = env(l, 0, Math.min(0.5, d * 0.3), 0.4);
     const k = sm(0.15, 0.4, l);
     const jolt = env(l, 0.15, 0.7, 0.3);
+    const c = clamp(p.cheeks ?? 0) * k;
+    const m3 = (a: Vec3, b: Vec3): Vec3 => [lerp(a[0], b[0], c), lerp(a[1], b[1], c), lerp(a[2], b[2], c)];
     return pose(
       p,
       add(breathM(l), {
         head: [-0.12 * k, 0.4 * glance, 0],
         spine: [-0.08 * k, 0, 0],
-        armL_upper: [-0.4 * k, 0, 0.1 + 0.4 * k],
-        armR_upper: [-0.4 * k, 0, -0.1 - 0.4 * k],
-        armL_lower: [-1.9 * k, 0, 0],
-        armR_lower: [-1.9 * k, 0, 0],
+        armL_upper: m3([-0.4 * k, 0, 0.1 + 0.4 * k], CHEEK_UPPER),
+        armR_upper: m3([-0.4 * k, 0, -0.1 - 0.4 * k], [CHEEK_UPPER[0], -CHEEK_UPPER[1], -CHEEK_UPPER[2]]),
+        armL_lower: m3([-1.9 * k, 0, 0], CHEEK_LOWER),
+        armR_lower: m3([-1.9 * k, 0, 0], [CHEEK_LOWER[0], -CHEEK_LOWER[1], -CHEEK_LOWER[2]]),
       }),
       { mouth: { o: k }, mouthOpen: 0.55 * k, eyeOpenL: 1 + 0.25 * k, eyeOpenR: 1 + 0.25 * k, browL: 0.6 * k, browR: 0.6 * k, browUp: k, squash: -0.35 * jolt },
       0,
@@ -584,6 +596,11 @@ const MUNNI: Record<string, StateFn> = {
       add(breathM(l), { armR_upper: [-0.9, 0, -0.35], armR_lower: [-0.9, 0, 0], handR: [0, 0, 0.9 * k], armL_upper: [-0.7, 0, 0.25], armL_lower: [-1.1, 0, 0], head: [0.25, 0, 0] }),
       { mouth: { smile: 0.8 }, eyeOpenL: 0.85, eyeOpenR: 0.85, lookY: -0.6, browUp: 0.3 },
     );
+  },
+  set_down: (l, d, p) => {
+    // crouches and sets something down by her right foot: lowest (the hand at the ground) at half its length
+    const k = sm(0, 0.4 * d, l) * (1 - sm(0.6 * d, d, l));
+    return pose(p, add(breathM(l), scale(SET_DOWN_J, k)), { mouth: { smile: 0.7 }, eyeOpenL: 0.85, eyeOpenR: 0.85, lookY: -0.7 * k, browUp: 0.3 }, 0, [0, -SET_DOWN_DROP * k, 0]);
   },
   hold_nose: (l, _d, p) => {
     // pinches her nose; p.nod 0 … 1 nods hard

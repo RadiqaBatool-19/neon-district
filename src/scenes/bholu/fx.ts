@@ -56,8 +56,12 @@ const FOAM_T0 = SFX.scrub[0].t; // foam starts with the first scrub (bar 36)
 const SPIT = SFX.spit[0];
 
 const CUES = {
-  /** Both takes of the yawn (scene 1 close, scene 4 wide). */
-  stinkCloud: fz(SFX.stink.map((e) => cue(e.t, 4.6, sceneOf(e.t) === 4 ? 1.35 : 1))),
+  /**
+   * One cue per stink SFX (both takes of the yawn). Scene 4a replays scene 1's cloud and faint stars through
+   * REPLAYS (acting/act1.ts), so the scene-4 stinkCloud and faintStars cues are never drawn: they end before the
+   * replay window does (B(19)). They stay only to keep one cue per SFX.
+   */
+  stinkCloud: fz(SFX.stink.map((e) => cue(e.t, 4.6))),
   shockwave: fz(SFX.stink.filter((e) => sceneOf(e.t) === 4).map((e) => cue(e.t, 2.6))),
   faintStars: fz(SFX.faint.map((e) => cue(e.t, 3.2))),
   snoreBubbles: fz(SFX.snore.map((e) => cue(e.t, 1.2))),
