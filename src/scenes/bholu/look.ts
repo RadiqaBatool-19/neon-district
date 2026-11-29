@@ -76,6 +76,9 @@ export const PAL = {
   brushBlue: '#3fa0e8',
   paste: '#ffffff',
   pasteStripe: '#3ec0c8',
+  tube: '#f7f4ee', // the toothpaste tube: white, with a teal band (pasteStripe)
+  tubeCap: '#3ec0c8', // its flip-top cap
+  tubeCrimp: '#d9d4ca', // the crimped metal-ish end
   neem: '#7a5a34',
   neemFray: '#d8c49a', // the chewed, frayed end of the datun
   lota: '#c4cad0', // Munni's steel lota (spec: clean water from a steel lota)

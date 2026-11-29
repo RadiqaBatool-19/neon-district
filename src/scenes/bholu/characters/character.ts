@@ -78,12 +78,23 @@ export interface Character {
 const mix = (a: number, b: number, k: number) => a * (1 - k) + b * k;
 const mix3 = (a: Vec3, b: Vec3, k: number): Vec3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
 const ZERO3: Vec3 = [0, 0, 0];
+/**
+ * Turn from a to b along the shorter arc. Within half a turn it is plain mix (exact at both ends); farther
+ * apart it goes the short way round and ends on an angle equal to b modulo 2π.
+ */
+const mixAngle = (a: number, b: number, k: number) => {
+  const d = b - a;
+  if (Math.abs(d) <= Math.PI) return mix(a, b, k);
+  const w = d - 2 * Math.PI * Math.round(d / (2 * Math.PI));
+  return a + w * k;
+};
 
 type ScalarFaceKey = Exclude<keyof FaceControls, 'mouth'>;
 
 /**
  * Lerp two poses. Joints missing from one side count as 0 (rest); face keys missing from one side take
- * NEUTRAL_FACE; mouth weights lerp per key (missing = 0). The result holds only keys present in a or b.
+ * NEUTRAL_FACE; mouth weights lerp per key (missing = 0); the root turn (rotY) goes the shorter way round.
+ * The result holds only keys present in a or b.
  */
 export function blendPose(a: Pose, b: Pose, k: number): Pose {
   const joints: Record<string, Vec3> = {};
@@ -112,7 +123,7 @@ export function blendPose(a: Pose, b: Pose, k: number): Pose {
   if (a.root || b.root) {
     const ra = a.root ?? { pos: ZERO3, rotY: 0 };
     const rb = b.root ?? { pos: ZERO3, rotY: 0 };
-    out.root = { pos: mix3(ra.pos, rb.pos, k), rotY: mix(ra.rotY, rb.rotY, k) };
+    out.root = { pos: mix3(ra.pos, rb.pos, k), rotY: mixAngle(ra.rotY, rb.rotY, k) };
   }
   return out;
 }

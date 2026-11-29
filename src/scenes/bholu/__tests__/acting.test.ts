@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import * as THREE from 'three';
 import { STATES, type Who } from '../acting/states';
-import { registerTracks, poseAt, TRACKS, type Track } from '../acting/tracks';
+import { registerTracks, registerTeeth, poseAt, teethAt, placementAcross, TRACKS, FADE, type Track, type TeethKey } from '../acting/tracks';
 import {
   attachProps,
   buildProps,
@@ -12,6 +12,8 @@ import {
   registerHolds,
   PASTE_DOT_RADIUS,
   BRUSH_HEAD_LENGTH,
+  TUBE_NOZZLE_Z,
+  registerSpots,
   type Hold,
   type PropId,
 } from '../props';
@@ -19,7 +21,8 @@ import { buildBholu } from '../characters/bholu';
 import { buildMunni } from '../characters/munni';
 import { buildMithu } from '../characters/mithu';
 import { buildDuck, buildFly, buildFrog } from '../characters/critters';
-import type { Character, Pose } from '../characters/character';
+import { blendPose, type Character, type Pose } from '../characters/character';
+import { SIT_POSE } from '../characters/bholu';
 
 // synthetic tracks: back to back, with a gap, and an overlap, for every character
 const SYNTH: Track[] = [
@@ -49,11 +52,20 @@ const SYNTH: Track[] = [
 const SYNTH_HOLDS: Hold[] = [
   { prop: 'brush', who: 'munni', anchor: 'handR', t: 0 },
   { prop: 'brush', who: 'bholu', anchor: 'hoofGripR', t: 10 },
-  { prop: 'paste', who: 'munni', anchor: 'handL', t: 0 },
-  { prop: 'paste', who: 'bholu', anchor: 'brush', t: 11 }, // lands on the brush: rides it from then on
+  { prop: 'tube', who: 'munni', anchor: 'handL', t: 0 },
+  { prop: 'paste', who: 'world', anchor: 'tube', t: 0 }, // at the nozzle of the tube in Munni's hand
+  { prop: 'paste', who: 'world', anchor: 'brush', t: 11 }, // lands on the brush: rides it from then on
+  { prop: 'cup', who: 'world', anchor: 'nowhere', t: 200 }, // a spot registered only by the guards test
+];
+
+const SYNTH_TEETH: TeethKey[] = [
+  { t: 12, front: 0, back: 0 },
+  { t: 20, front: 0.7, back: 0 },
+  { t: 30, front: 1, back: 1 },
 ];
 
 registerTracks(SYNTH);
+registerTeeth(SYNTH_TEETH);
 registerHolds(SYNTH_HOLDS);
 
 const WHO: Who[] = ['bholu', 'munni', 'mithu', 'fly', 'duck0', 'duck1', 'duck2', 'frog'];
@@ -84,6 +96,7 @@ describe('acting tracks', () => {
     vi.resetModules();
     const fresh = await import('../acting/tracks');
     fresh.registerTracks(SYNTH);
+    fresh.registerTeeth(SYNTH_TEETH);
     expect(fresh.poseAt('bholu', 5)).toEqual(a5);
   });
 
@@ -99,6 +112,42 @@ describe('acting tracks', () => {
     expect(poseAt('bholu', 50)).toEqual(poseAt('bholu', 80));
     expect(poseAt('mithu', 0)).toEqual(poseAt('mithu', 2));
     expect(poseAt('mithu', -5)).toEqual(STATES.mithu.swoop(0, 4, { x: -2, y: 2, x1: 0, y1: 1 }));
+  });
+
+  it('rejects zero-length tracks and a teeth param', () => {
+    expect(() => registerTracks([{ who: 'bholu', state: 'idle', t0: 3, t1: 3 }])).toThrow();
+    expect(() => registerTracks([{ who: 'bholu', state: 'idle', t0: 3, t1: 2 }])).toThrow();
+    expect(() => registerTracks([{ who: 'bholu', state: 'idle', t0: 3, t1: 4, p: { teeth: 1 } }])).toThrow();
+    for (const s of Object.values(STATES.bholu)) for (const p of Object.values(s(0, 1e-12, {}).joints)) for (const x of p) expect(Number.isFinite(x)).toBe(true);
+  });
+
+  it('returned poses are fresh (mutating one never leaks into module constants or later calls)', () => {
+    const g = STATES.bholu.gargling(1, 2, {});
+    expect(g.joints.hips).not.toBe(SIT_POSE.joints.hips);
+    g.joints.hips[0] = 99;
+    expect(SIT_POSE.joints.hips[0]).not.toBe(99);
+    const a = poseAt('bholu', 30);
+    a.joints.head = [9, 9, 9];
+    a.face.mouth = { o: 1 };
+    expect(poseAt('bholu', 30)).not.toEqual(a);
+    const r = poseAt('fly', 100);
+    r.joints.x = [1, 1, 1];
+    expect(poseAt('fly', 100).joints.x).toBeUndefined();
+  });
+
+  it('blendPose turns the root the short way round', () => {
+    const a: Pose = { root: { pos: [0, 0, 0], rotY: 3.0 }, joints: {}, face: {} };
+    const b: Pose = { root: { pos: [0, 0, 0], rotY: -3.0 }, joints: {}, face: {} };
+    const mid = blendPose(a, b, 0.5).root!.rotY;
+    expect(Math.abs(Math.abs(mid) - Math.PI)).toBeLessThan(1e-9); // through π, not through 0
+    expect(blendPose(a, b, 1).root!.rotY).toBeCloseTo(-3.0 + 2 * Math.PI, 12);
+  });
+
+  it('placementAcross flags a track that forgot its placement', () => {
+    // Munni walks to z = 1, then 'give' has no placement: she slides back to the origin over the fade
+    expect(placementAcross('munni', 5).maxSpeed).toBeGreaterThan(2);
+    // the fly's buzz → dizzy spin stays at a fly's pace
+    expect(placementAcross('fly', 3).maxSpeed).toBeLessThan(3);
   });
 
   it('every state exists', () => {
@@ -131,6 +180,56 @@ describe('acting tracks', () => {
         }
       }
     }
+  });
+});
+
+describe("Bholu's teeth curve", () => {
+  it('is dirty by default, with no keys', async () => {
+    vi.resetModules();
+    const fresh = await import('../acting/tracks');
+    fresh.registerTracks(SYNTH);
+    expect(fresh.teethAt(5)).toEqual({ front: 0, back: 0 });
+    for (const t of [0, 13, 25, 100]) {
+      const f = fresh.poseAt('bholu', t).face;
+      expect(f.teethClean).toBe(0);
+      expect(f.backTeethClean).toBe(0);
+    }
+  });
+
+  it('rises smoothly between keys (monotonic, continuous) and holds outside them', () => {
+    expect(teethAt(0)).toEqual({ front: 0, back: 0 });
+    expect(teethAt(16)).toEqual({ front: 0.35, back: 0 });
+    expect(teethAt(99)).toEqual({ front: 1, back: 1 });
+    let prev = teethAt(11);
+    for (let t = 11; t <= 32; t += 0.01) {
+      const v = teethAt(t);
+      expect(v.front).toBeGreaterThanOrEqual(prev.front - 1e-12);
+      expect(v.back).toBeGreaterThanOrEqual(prev.back - 1e-12);
+      expect(v.front - prev.front).toBeLessThan(0.002);
+      expect(v.back - prev.back).toBeLessThan(0.002);
+      prev = v;
+    }
+  });
+
+  it('crossfades between tracks never change the teeth', () => {
+    for (const tr of TRACKS().filter((x) => x.who === 'bholu')) {
+      for (let t = tr.t0 - 0.05; t <= tr.t0 + FADE + 0.05; t += 0.01) {
+        const f = poseAt('bholu', t).face;
+        const want = teethAt(t);
+        expect(f.teethClean).toBe(want.front);
+        expect(f.backTeethClean).toBe(want.back);
+      }
+    }
+  });
+
+  it('is order-independent', async () => {
+    const want = [5, 16, 25].map((t) => poseAt('bholu', t).face);
+    vi.resetModules();
+    const fresh = await import('../acting/tracks');
+    fresh.registerTracks(SYNTH);
+    fresh.registerTeeth([...SYNTH_TEETH].reverse()); // registered out of order
+    fresh.teethAt(100);
+    expect([5, 16, 25].map((t) => fresh.poseAt('bholu', t).face)).toEqual(want);
   });
 });
 
@@ -175,7 +274,7 @@ describe('props', () => {
   });
 
   it('builds every prop', () => {
-    for (const id of ['brush', 'miniBrush', 'paste', 'datun', 'mirror', 'lota', 'cup', 'feather'] as PropId[]) {
+    for (const id of ['brush', 'miniBrush', 'paste', 'tube', 'datun', 'mirror', 'lota', 'cup', 'feather'] as PropId[]) {
       expect(props[id]).toBeInstanceOf(THREE.Object3D);
       expect(Object.keys(PROP_OFFSETS[id]).length).toBeGreaterThan(0);
     }
@@ -188,6 +287,7 @@ describe('props', () => {
   });
 
   it('the paste rides the brush: same holder, and the brush-head offset on its anchor', () => {
+    expect(holderAt('paste', 5)).toEqual(holderAt('tube', 5));
     expect(holderAt('paste', 5)!.anchor).toBe('handL');
     for (const t of [11, 12, 30]) expect(holderAt('paste', t)).toEqual(holderAt('brush', t));
     expect(PROP_OFFSETS.paste.hoofGripR).toBeDefined();
@@ -198,6 +298,27 @@ describe('props', () => {
     const want = a.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(...o.pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...o.rot)), new THREE.Vector3(1, 1, 1)));
     const got = propWorldAt('paste', 30, cast);
     for (let i = 0; i < 16; i++) expect(got.elements[i]).toBeCloseTo(want.elements[i], 9);
+  });
+
+  it('before it lands, the paste sits at the tube nozzle in Munni\'s hand', () => {
+    pose(5);
+    const tube = propWorldAt('tube', 5, cast);
+    const nozzle = new THREE.Vector3(0, 0, TUBE_NOZZLE_Z).applyMatrix4(tube);
+    const dot = new THREE.Vector3().setFromMatrixPosition(propWorldAt('paste', 5, cast));
+    expect(dot.distanceTo(nozzle)).toBeCloseTo(PASTE_DOT_RADIUS * 0.8, 9);
+    // and the tube is in her hand
+    const hand = cast.munni.anchors.handL.getWorldPosition(new THREE.Vector3());
+    expect(new THREE.Vector3().setFromMatrixPosition(tube).distanceTo(hand)).toBeLessThan(0.1);
+  });
+
+  it('hold guards: rides say who: world, world spots must exist, grips are frozen', () => {
+    expect(() => registerHolds([{ prop: 'paste', who: 'bholu', anchor: 'brush', t: 50 }])).toThrow();
+    expect(propWorldAt('cup', 199, cast).equals(new THREE.Matrix4())).toBe(true); // before its first hold
+    expect(() => propWorldAt('cup', 201, cast)).toThrow(/nowhere/);
+    registerSpots({ nowhere: { pos: [1, 0, 2], rot: [0, 0, 0] } });
+    expect(new THREE.Vector3().setFromMatrixPosition(propWorldAt('cup', 201, cast)).toArray()).toEqual([1, 0, 2]);
+    expect(Object.isFrozen(PROP_OFFSETS)).toBe(true);
+    expect(Object.isFrozen(PROP_OFFSETS.brush.hoofGripR.pos)).toBe(true);
   });
 
   it('attachProps is order-independent', () => {

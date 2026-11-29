@@ -1,4 +1,4 @@
-// PROPS (spec §5–6): toothbrushes, the pea-sized toothpaste dot, the neem datun, Mithu's little hand mirror,
+// PROPS (spec §5–6): toothbrushes, the toothpaste tube and its pea-sized dot, the neem datun, Mithu's little hand mirror,
 // Munni's steel lota and cup, Mithu's tickling feather. Clay-look sculpts (sculpt.ts), colours from PAL.
 //
 // Props ride their holders' anchors, purely in t: a hold says who holds a prop from a time on, and the prop's
@@ -7,9 +7,10 @@
 // at the current t. Nothing is re-parented and nothing remembers the last frame, so seeking is exact.
 //
 // Special hold anchors:
-// - who 'world': the anchor names a spot registered with registerSpots (a world transform; no grip offset)
-// - anchor 'brush' (the paste only): the dot rides on the brush's bristles, whoever holds the brush;
-//   holderAt('paste') is then the brush's holder
+// - who 'world': the anchor names a spot registered with registerSpots (a world transform; no grip offset);
+//   an unregistered spot is an error
+// - rides (the paste only, who 'world'): anchor 'tube' sits the dot on the tube's nozzle, anchor 'brush' on
+//   the brush's bristles, whoever holds that prop; holderAt('paste') is then the tube's or brush's holder
 // - anchor 'hidden': the prop is not shown from that time on
 import * as THREE from 'three';
 import { PAL, clay } from './look';
@@ -17,8 +18,8 @@ import type { Character, Vec3 } from './characters/character';
 import { cap, ell, geoOf, lump, meshOf, mottled, sculpt, smax, smin, type Sculpt } from './characters/sculpt';
 import type { Who } from './acting/states';
 
-export type PropId = 'brush' | 'miniBrush' | 'paste' | 'datun' | 'mirror' | 'lota' | 'cup' | 'feather';
-export const PROP_IDS: readonly PropId[] = ['brush', 'miniBrush', 'paste', 'datun', 'mirror', 'lota', 'cup', 'feather'];
+export type PropId = 'brush' | 'miniBrush' | 'paste' | 'tube' | 'datun' | 'mirror' | 'lota' | 'cup' | 'feather';
+export const PROP_IDS: readonly PropId[] = Object.freeze(['brush', 'miniBrush', 'paste', 'tube', 'datun', 'mirror', 'lota', 'cup', 'feather'] as PropId[]);
 
 export interface Hold {
   prop: PropId;
@@ -39,6 +40,8 @@ export const BRUSH_HEAD_LENGTH = 0.08;
 // Each prop is built in its own frame:
 // - brush, miniBrush: handle along +Z (butt at z ≈ −0.03), the head at the +Z end, bristles facing +Y
 // - paste: the dot centred on its origin, flattened a little in Y
+// - tube: the crimped end at the origin, the body along +Z, the nozzle at +Z (TUBE_NOZZLE_Z), the flip-top
+//   cap hinged open to the +X side
 // - datun: a twig along +Z from 0, the chewed, frayed end at +Z
 // - mirror: the grip at the origin, the handle down −Y, the glass above facing +Z
 // - lota, cup: standing on the origin, +Y up
@@ -51,6 +54,12 @@ const MINI = 0.32; // Mithu's tiny brush, as a fraction of Bholu's
 
 /** The dot on the bristles, in the brush's frame. */
 const PASTE_ON_BRUSH = new THREE.Matrix4().makeTranslation(0, BRISTLE_TOP_Y + PASTE_DOT_RADIUS * 0.6, BRUSH_HEAD_Z + 0.002);
+/** The tip of the tube's nozzle, in the tube's frame. */
+export const TUBE_NOZZLE_Z = 0.112;
+/** The dot just squeezed out of the nozzle, in the tube's frame. */
+const PASTE_ON_TUBE = new THREE.Matrix4().makeTranslation(0, 0, TUBE_NOZZLE_Z + PASTE_DOT_RADIUS * 0.8);
+/** The props the paste can ride, and where on them it sits. */
+const RIDES: Record<string, { base: PropId; local: THREE.Matrix4 }> = { brush: { base: 'brush', local: PASTE_ON_BRUSH }, tube: { base: 'tube', local: PASTE_ON_TUBE } };
 
 // ============================================================================================ grip offsets
 
@@ -97,7 +106,24 @@ const brushGrips: Record<string, Grip> = {
 /** The paste's offset on every anchor that can hold the brush: the brush grip × the dot on the bristles. */
 const pasteOnBrushGrips = Object.fromEntries(Object.entries(brushGrips).map(([a, g]) => [a, gripOf(gripMatrix(g).multiply(PASTE_ON_BRUSH))]));
 
-export const PROP_OFFSETS: Record<PropId, Record<string, { pos: Vec3; rot: Vec3 }>> = {
+/** Deep-freeze the grip table, so the matrix cache below can never go stale. */
+function freezeGrips<T extends Record<string, Record<string, Grip>>>(o: T): T {
+  for (const anchors of Object.values(o)) {
+    for (const g of Object.values(anchors)) {
+      Object.freeze(g.pos);
+      Object.freeze(g.rot);
+      Object.freeze(g);
+    }
+    Object.freeze(anchors);
+  }
+  return Object.freeze(o);
+}
+
+// the tube in a fist: the nozzle points down out of the little-finger side (the hand's −Y), its flat face to
+// the palm; held round its middle
+const FIST_TUBE = grip([0, 0.05, 0.015], [0, 0, 1], [0, -1, 0]);
+
+export const PROP_OFFSETS: Record<PropId, Readonly<Record<string, { pos: Vec3; rot: Vec3 }>>> = freezeGrips({
   brush: brushGrips,
   miniBrush: {
     footR: CROSS(0.03, -0.004),
@@ -106,12 +132,9 @@ export const PROP_OFFSETS: Record<PropId, Record<string, { pos: Vec3; rot: Vec3 
     handR: FIST_R(0.02),
     handL: FIST_L(0.02),
   },
-  paste: {
-    ...pasteOnBrushGrips,
-    // before it lands: at the nozzle of the tube in Munni's hand
-    handL: grip([0, -0.05, 0.03]),
-    handR: grip([0, -0.05, 0.03]),
-  },
+  // the brush-head offset on each anchor that can hold the brush (R5); before it lands the dot rides the tube
+  paste: pasteOnBrushGrips,
+  tube: { handL: FIST_TUBE, handR: FIST_TUBE },
   datun: {
     footR: CROSS(0.09, -0.004),
     footL: CROSS(0.09, -0.004),
@@ -145,7 +168,7 @@ export const PROP_OFFSETS: Record<PropId, Record<string, { pos: Vec3; rot: Vec3 
     footR: grip([0, -0.004, 0], [0, 0, 1], [0, 1, 0]),
     footL: grip([0, -0.004, 0], [0, 0, 1], [0, 1, 0]),
   },
-};
+});
 
 const OFFSET_M = new Map<string, THREE.Matrix4>();
 function offsetMatrix(prop: PropId, anchor: string): THREE.Matrix4 {
@@ -169,8 +192,10 @@ const SPOTS = new Map<string, THREE.Matrix4>();
 /** Add holds (the act files call this once each, at import). */
 export function registerHolds(list: Hold[]) {
   for (const h of list) {
-    if (h.anchor === 'brush' && h.prop !== 'paste') throw new Error(`only the paste can ride the brush (${h.prop})`);
-    if (h.who !== 'world' && h.anchor !== 'hidden' && h.anchor !== 'brush' && !PROP_OFFSETS[h.prop][h.anchor]) throw new Error(`no grip for ${h.prop} on ${h.who}.${h.anchor}`);
+    if (!Number.isFinite(h.t)) throw new Error(`hold of ${h.prop} at a non-finite time`);
+    const ride = h.prop === 'paste' && RIDES[h.anchor];
+    if (ride && h.who !== 'world') throw new Error(`the paste riding the ${h.anchor} must say who: 'world' (the ${h.anchor}'s holder decides), not ${h.who}`);
+    if (!ride && h.who !== 'world' && h.anchor !== 'hidden' && !PROP_OFFSETS[h.prop][h.anchor]) throw new Error(`no grip for ${h.prop} on ${h.who}.${h.anchor}`);
     HOLDS.push(Object.freeze({ ...h }));
   }
   byProp = null;
@@ -216,13 +241,16 @@ function holdIndex(list: Hold[], t: number) {
   return at;
 }
 
-/** Who holds `prop` at t (the paste riding the brush reports the brush's holder), or null before any hold. */
+const rideOf = (prop: PropId, h: Hold) => (prop === 'paste' && h.who === 'world' ? RIDES[h.anchor] : undefined);
+
+/** Who holds `prop` at t (the paste riding the tube or brush reports that prop's holder), or null before any hold. */
 export function holderAt(prop: PropId, t: number): Hold | null {
   const list = holdsOf(prop);
   const i = holdIndex(list, t);
   if (i < 0) return null;
   const h = list[i];
-  if (h.anchor === 'brush') return holderAt('brush', t);
+  const ride = rideOf(prop, h);
+  if (ride) return holderAt(ride.base, t);
   return h;
 }
 
@@ -233,7 +261,8 @@ export function propVisibleAt(prop: PropId, t: number): boolean {
   if (i < 0) return false;
   const h = list[i];
   if (h.anchor === 'hidden') return false;
-  if (h.anchor === 'brush') return propVisibleAt('brush', t);
+  const ride = rideOf(prop, h);
+  if (ride) return propVisibleAt(ride.base, t);
   return true;
 }
 
@@ -252,8 +281,13 @@ function anchorWorld(cast: Cast, who: Who, anchor: string): THREE.Matrix4 {
 
 /** One hold's grip at t (no handoff). */
 function holdMatrix(prop: PropId, h: Hold, t: number, cast: Cast): THREE.Matrix4 {
-  if (h.anchor === 'brush') return propWorldAt('brush', t, cast).multiply(PASTE_ON_BRUSH);
-  if (h.who === 'world') return (SPOTS.get(h.anchor) ?? new THREE.Matrix4()).clone();
+  const ride = rideOf(prop, h);
+  if (ride) return propWorldAt(ride.base, t, cast).multiply(ride.local);
+  if (h.who === 'world') {
+    const spot = SPOTS.get(h.anchor);
+    if (!spot) throw new Error(`props: no world spot '${h.anchor}' registered (registerSpots) for the ${prop}`);
+    return spot.clone();
+  }
   return anchorWorld(cast, h.who, h.anchor).clone().multiply(offsetMatrix(prop, h.anchor));
 }
 
@@ -273,7 +307,7 @@ export function propWorldAt(prop: PropId, t: number, cast: Cast): THREE.Matrix4 
   const list = holdsOf(prop);
   if (list.length === 0) return new THREE.Matrix4();
   let i = holdIndex(list, t);
-  if (i < 0) i = 0; // before the first hold: where that hold will put it (it is hidden anyway)
+  if (i < 0) return new THREE.Matrix4(); // before the first hold: not shown, nowhere in particular
   // hidden: stays where it was last held (it is not shown)
   while (i > 0 && list[i].anchor === 'hidden') i--;
   const h = list[i];
@@ -348,6 +382,40 @@ function pasteSculpt(): Sculpt {
     r / 9,
     (x, y, z, out) => {
       out.copy(white).lerp(stripe, Math.sin(Math.atan2(z, x) * 3 + y * 300) > 0.55 ? 0.75 : 0);
+    },
+  );
+}
+
+function tubeSculpt(): Sculpt {
+  const body = col(PAL.tube);
+  const band = col(PAL.pasteStripe);
+  const capCol = col(PAL.tubeCap);
+  const crimp = col(PAL.tubeCrimp);
+  const N = TUBE_NOZZLE_Z;
+  return sculpt(
+    (x, y, z) => {
+      // the body: round at the shoulder, squashed flat toward the crimped end
+      const s = Math.min(1, Math.max(0, z / 0.085));
+      const w = 0.017 + 0.003 * s;
+      const h = 0.003 + 0.014 * Math.pow(s, 0.6);
+      let d = Math.max(ell(x, y, 0, 0, 0, 0, w, h, 1), -z + 0.006, z - 0.085);
+      d = smin(d, ell(x, y, z, 0, 0, 0.085, w, 0.017, 0.012), 0.008); // the shoulder
+      d = smin(d, cap(x, y, z, [0, 0, 0.09], [0, 0, N - 0.002], 0.007, 0.0055), 0.004); // the nozzle
+      d = smin(d, Math.max(Math.abs(x) - 0.021, Math.abs(y) - 0.0022 - 0.0006 * Math.sin(x * 900), Math.abs(z - 0.005) - 0.006), 0.002); // the crimped, ridged end
+      d = smax(d, -cap(x, y, z, [0, 0, N - 0.006], [0, 0, N + 0.01], 0.0025, 0.0025), 0.001); // the opening
+      // the flip-top cap, hinged open to the side of the nozzle
+      d = Math.min(d, cap(x, y, z, [0.017, 0, 0.098], [0.03, 0, 0.096], 0.0085, 0.0085));
+      return d + 0.0003 * lump(x * 5, y * 5, z * 5);
+    },
+    [-0.03, -0.022, -0.006],
+    [0.045, 0.022, N + 0.008],
+    0.0012,
+    (x, y, z, out) => {
+      if (x > 0.011 && z > 0.088 && z < 0.108 && Math.abs(y) < 0.01) out.copy(capCol);
+      else if (z < 0.012) out.copy(crimp);
+      else if (z > 0.04 && z < 0.058) out.copy(band);
+      else out.copy(body);
+      mottled(out, x * 3, y * 3, z * 3, 0.03);
     },
   );
 }
@@ -472,6 +540,7 @@ interface Sculpts {
   brush: Sculpt;
   miniBrush: Sculpt;
   paste: Sculpt;
+  tube: Sculpt;
   datun: Sculpt;
   mirror: Sculpt;
   lota: Sculpt;
@@ -485,6 +554,7 @@ function sculpts(): Sculpts {
     brush: brushSculpt(PAL.brushPink, 0.0032),
     miniBrush: brushSculpt(PAL.brushBlue, 0.0032),
     paste: pasteSculpt(),
+    tube: tubeSculpt(),
     datun: datunSculpt(),
     mirror: mirrorSculpt(),
     lota: lotaSculpt(),
@@ -523,6 +593,7 @@ export function buildProps(): Record<PropId, THREE.Object3D> {
     brush: wrap('brush', S.brush, plastic),
     miniBrush: wrap('miniBrush', S.miniBrush, plastic, MINI),
     paste: wrap('paste', S.paste, paste),
+    tube: wrap('tube', S.tube, mat(0.4, { clearcoat: 0.4, clearcoatRoughness: 0.3 })),
     datun: wrap('datun', S.datun, wood),
     mirror: wrap('mirror', S.mirror, glass),
     lota: wrap('lota', S.lota, steel),

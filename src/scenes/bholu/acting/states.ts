@@ -5,9 +5,11 @@
 // Every state is continuous in `local` (no jumps), so a crossfade into it never pops. Common params:
 // - placement: x, y, z (root offset), ry (turn about Y)
 // - travel: x1, y1, z1, ry1 (where the root ends up by `dur`; missing = no travel on that axis)
-// - teeth, back: Bholu's teethClean / backTeethClean (missing = the face default). The film's teeth track
-//   should set these consistently on every Bholu track, or a crossfade will blend them.
-import { clamp, fract, lerp, sm } from '../../chaiwala/util';
+// Bholu's teeth are NOT a state param: they are a separate pure curve (tracks.ts teethAt) that poseAt
+// overlays after blending, so a crossfade never brightens or dirties them.
+//
+// Every returned pose is fresh (no arrays shared with module constants), so a caller may mutate it.
+import { clamp, fract, lerp, sm as smRaw } from '../../chaiwala/util';
 import { SIT_POSE } from '../characters/bholu';
 import { blendPose, type FaceControls, type Pose, type Vec3 } from '../characters/character';
 
@@ -17,6 +19,8 @@ type Params = Record<string, number>;
 type J = Record<string, Vec3>;
 
 const TAU = Math.PI * 2;
+/** smoothstep, safe on a zero-width range (a step at b instead of NaN). */
+const sm = (a: number, b: number, x: number) => (b - a > 1e-9 ? smRaw(a, b, x) : x >= b ? 1 : 0);
 /** One beat at the film's 96 BPM: rhythmic acting (brushing circles, chatter) locks to it. */
 const BEAT = 60 / 96;
 
@@ -60,14 +64,9 @@ function rootOf(p: Params, k: number, extra: Vec3 = [0, 0, 0], extraRot = 0): No
   };
 }
 
-/** Build a pose with its root; for Bholu, apply the teeth params. */
+/** Build a pose with its root. */
 function pose(p: Params, joints: J, face: Partial<FaceControls>, k = 0, extra: Vec3 = [0, 0, 0], extraRot = 0): Pose {
-  const f = { ...face };
-  if (p.teeth !== undefined) {
-    f.teethClean = p.teeth;
-    f.backTeethClean = p.back ?? p.teeth;
-  }
-  return { root: rootOf(p, k, extra, extraRot), joints, face: f };
+  return { root: rootOf(p, k, extra, extraRot), joints, face: { ...face } };
 }
 
 /** Travel progress over the state: linear (walking pace) or eased. */
@@ -768,13 +767,26 @@ const FROG: Record<string, StateFn> = {
 
 // ============================================================================================ the table
 
-export const STATES: Record<Who, Record<string, StateFn>> = {
-  bholu: BHOLU,
-  munni: MUNNI,
-  mithu: MITHU,
-  fly: FLY,
-  duck0: duckStates(0),
-  duck1: duckStates(1),
-  duck2: duckStates(2),
-  frog: FROG,
-};
+/** A deep copy of a pose: no arrays or objects shared with module constants (SIT_POSE, the expressions…). */
+export function clonePose(p: Pose): Pose {
+  const joints: J = {};
+  for (const [n, v] of Object.entries(p.joints)) joints[n] = [v[0], v[1], v[2]];
+  const out: Pose = { joints, face: { ...p.face, ...(p.face.mouth ? { mouth: { ...p.face.mouth } } : {}) } };
+  if (p.root) out.root = { pos: [p.root.pos[0], p.root.pos[1], p.root.pos[2]], rotY: p.root.rotY };
+  return out;
+}
+
+/** Every state, wrapped so each call returns a fresh pose. */
+const fresh = (table: Record<string, StateFn>): Record<string, StateFn> =>
+  Object.freeze(Object.fromEntries(Object.entries(table).map(([n, fn]) => [n, (l: number, d: number, p: Params) => clonePose(fn(l, d, p))])));
+
+export const STATES: Record<Who, Record<string, StateFn>> = Object.freeze({
+  bholu: fresh(BHOLU),
+  munni: fresh(MUNNI),
+  mithu: fresh(MITHU),
+  fly: fresh(FLY),
+  duck0: fresh(duckStates(0)),
+  duck1: fresh(duckStates(1)),
+  duck2: fresh(duckStates(2)),
+  frog: fresh(FROG),
+});
