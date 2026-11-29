@@ -49,8 +49,6 @@ function runsOf(ev: Ev[]): Ev[][] {
 const POP_RUNS = runsOf(SFX.pop);
 /** The scene-8 pops are the foam blast onto Munni; the others are the screen-filling bubbles. */
 const BLAST_RUN = POP_RUNS.find((r) => sceneOf(r[0].t) === 8)!;
-/** Bubbles keep popping this long after the last pop cue. */
-const FILL_LINGER = 1.4;
 /** "Squawk! Tooth trouble?": Mithu then shows the datun (a bar later) and the tiny brush (two bars later). */
 const S5_SQUAWKS = SFX.squawk.filter((e) => sceneOf(e.t) === 5);
 const TOOL_SHOW = S5_SQUAWKS[S5_SQUAWKS.length - 1].t;
@@ -62,13 +60,14 @@ const CUES = {
   stinkCloud: fz(SFX.stink.map((e) => cue(e.t, 4.6, sceneOf(e.t) === 4 ? 1.35 : 1))),
   shockwave: fz(SFX.stink.filter((e) => sceneOf(e.t) === 4).map((e) => cue(e.t, 2.6))),
   faintStars: fz(SFX.faint.map((e) => cue(e.t, 3.2))),
-  snoreBubbles: fz(SFX.snore.map((e) => cue(e.t, 1.2, e.v))),
+  snoreBubbles: fz(SFX.snore.map((e) => cue(e.t, 1.2))),
   /** The two lota splashes (scene 3a) and the backflop (6b). */
   splash: fz(SFX.splash.filter((e) => !isGeyser(e)).map((e) => cue(e.t, 0.9 + 0.6 * e.d, e.v))),
   geyser: fz(SFX.splash.filter(isGeyser).map((e) => cue(e.t, 1.9, e.v))),
   /** [0] the foam at Bholu's mouth, scenes 7–9; [1] the laughing foam blast (8c). */
   foam: fz([cue(FOAM_T0, SCENES[8].t1 - FOAM_T0), cue(BLAST_RUN[0].t, 2.2)]),
-  bubbleFill: fz(POP_RUNS.filter((r) => sceneOf(r[0].t) !== 8).map((r) => cue(r[0].t, r[r.length - 1].t + BEAT - r[0].t + FILL_LINGER))),
+  /** Each run of pops, from its first pop to the end of its last pop's beat: the last bubble pops on the last pop. */
+  bubbleFill: fz(POP_RUNS.filter((r) => sceneOf(r[0].t) !== 8).map((r) => cue(r[0].t, r[r.length - 1].t + BEAT - r[0].t))),
   fountain: fz([cue(SPIT.t, 1.7)]),
   /** The sun catches the spray a moment after the spit; the arc stays until the fly returns. */
   rainbow: fz([cue(SPIT.t + 0.25, SCENES[11].t0 + 1.5 - SPIT.t - 0.25)]),
@@ -126,7 +125,7 @@ function level(n: FxName, te: number): number {
   const c = activeCue(FX_CUES[n], te);
   if (!c) return 0;
   const age = te - c.t;
-  if (n === 'bubbleFill') return envelope(age, c.d, c.d - FILL_LINGER, FILL_LINGER);
+  if (n === 'bubbleFill') return envelope(age, c.d, c.d - BEAT, 0.6 * BEAT);
   const [a, r] = ENV[n];
   return envelope(age, c.d, a, r);
 }
@@ -139,9 +138,12 @@ export function fxState(t: number): Record<string, number> {
 }
 
 /** Where the spit fountain lands: the muddy bank, never the pond (a fresh copy of PLACES.spitSpot). */
+const FOUNTAIN_T: Readonly<Vec3> = Object.freeze([PLACES.spitSpot.x, PLACES.spitSpot.y, PLACES.spitSpot.z] as Vec3);
 export function fountainTarget(): Vec3 {
-  return [PLACES.spitSpot.x, PLACES.spitSpot.y, PLACES.spitSpot.z];
+  return [FOUNTAIN_T[0], FOUNTAIN_T[1], FOUNTAIN_T[2]];
 }
+/** The default clock: every effect at film time. */
+const SAME_TIME = (_n: FxName, t: number) => t;
 
 // ============================================================================================ the interface
 
@@ -149,8 +151,12 @@ export interface FxAnchors {
   bholuMouth: Vec3;
   bholuNose: Vec3;
   flyPos: Vec3;
-  /** The brush head; in scene 5 the tool Mithu is showing (datun, then his tiny brush). */
+  /** The head of Bholu's toothbrush (the paste bounce). */
   brushHead: Vec3;
+  /** Munni's face/chest: the 8c foam blast lands on her. */
+  munniPos: Vec3;
+  /** Scene 5: the tip of the tool Mithu is showing (the datun, then his tiny brush). */
+  toolTip: Vec3;
   spitFrom: Vec3;
 }
 
@@ -254,7 +260,7 @@ void main() {
   float ray = max(0.0, 1.0 - abs(p.x) * 9.0 - abs(p.y) * 1.05) + max(0.0, 1.0 - abs(p.y) * 9.0 - abs(p.x) * 1.05);
   float a = clamp(ray + smoothstep(0.32, 0.0, r) + 0.35 * smoothstep(0.7, 0.0, r), 0.0, 1.0) * vA;
   if (a < 0.003) discard;
-  gl_FragColor = vec4(vC * a, a);
+  gl_FragColor = vec4(vC * a, 1.0); // additive: ONE·rgb, alpha 1 so SRC_ALPHA blending does not dim it twice
 #else
   float a = smoothstep(1.0, 0.0, r);
   a = a * a * vA;
@@ -759,19 +765,31 @@ export function buildFX(): FX {
     }
     const b = te - blast.t;
     if (b >= 0 && b < blast.d) {
-      const out = (1 - Math.exp(-2.4 * b)) / 2.4;
+      // a cone of foam from his laughing mouth onto Munni: every piece flies to a spot on or around her
+      // (closed-form ease, a little lob), the clay blobs that hit her (every third) stay stuck on and
+      // squash away at the end, the rest splat round her and slide down.
+      const [ux, uy, uz] = a.munniPos;
       const shrink = sm(0, 0.1, b) * (1 - sm(blast.d - 0.6, blast.d, b));
       const r = R.blast;
       for (let i = 0; i < N.blast + N.blastBub; i++) {
         const o = i * 6;
+        const stick = i < N.blast && i % 3 === 0;
+        const spread = stick ? 0.12 : 0.22 + 0.25 * r[o + 1];
         const ph = r[o] * TAU;
-        const v = 1.2 + 1.3 * r[o + 1];
-        const up = 0.4 + 1.2 * r[o + 2];
-        const x = mx + Math.cos(ph) * v * out;
-        const y = my + up * out - 0.6 * b * b * (i < N.blast ? 1 : -0.3);
-        const z = mz + Math.sin(ph) * v * out;
+        const el = (r[o + 2] - 0.5) * Math.PI;
+        const tx = ux + Math.cos(ph) * Math.cos(el) * spread;
+        const ty = uy + Math.sin(el) * spread * 0.8;
+        const tz = uz + Math.sin(ph) * Math.cos(el) * spread;
+        const fly = 0.28 + 0.25 * r[o + 5]; // seconds to reach her
+        const k = Math.min(1, (1 - Math.exp((-3.5 * b) / fly)) / (1 - Math.exp(-3.5)));
+        const lob = 0.18 * Math.sin(Math.PI * k) * (0.5 + r[o + 4]);
+        const after = Math.max(0, b - fly);
+        const slide = stick ? 0 : 0.05 * after * after * (i < N.blast ? 1 : -1); // foam slides off, bubbles float up
+        const x = lerp(mx, tx, k);
+        const y = lerp(my, ty, k) + lob - slide;
+        const z = lerp(mz, tz, k);
         if (i < N.blast) {
-          const sz = (0.03 + 0.04 * r[o + 3]) * shrink;
+          const sz = (0.03 + 0.04 * r[o + 3]) * shrink * (stick ? 1 + 0.25 * sm(fly - 0.05, fly + 0.1, b) : 1);
           blobs.set(S.blast + i, x, y, z, sz * 1.1, sz * 0.9, sz, r[o + 4] * 3, r[o + 5] * 3, 0);
         } else {
           const rs = (0.03 + 0.045 * r[o + 3]) * shrink;
@@ -785,13 +803,13 @@ export function buildFX(): FX {
     const c = activeCue(FX_CUES.bubbleFill, te);
     if (!c) return;
     const age = te - c.t;
-    const run = c.d - FILL_LINGER;
-    const lastPop = Math.floor((c.d - 0.1) / BEAT) * BEAT;
+    const lastPop = c.d - BEAT; // the run's last pop, on the beat
+    const run = lastPop * 0.7; // spawn window: every bubble lives a while before it pops
     const [mx, my, mz] = a.bholuMouth;
     const r = R.fill;
     for (let i = 0; i < N.fill; i++) {
       const o = i * 7;
-      const s0 = (i / N.fill) * run * 0.85;
+      const s0 = (i / N.fill) * run;
       const popAge = Math.min(lastPop, BEAT * Math.ceil((s0 + 0.9 + r[o] * 1.8) / BEAT)); // pops land on the beat
       const aa = age - s0;
       if (aa <= 0) continue;
@@ -812,7 +830,7 @@ export function buildFX(): FX {
     if (!c) return;
     const age = te - c.t;
     const [fx, fy, fz] = a.spitFrom;
-    const T = fountainTarget();
+    const T = FOUNTAIN_T;
     const r = R.fountain;
     for (let i = 0; i < N.fountain; i++) {
       const o = i * 5;
@@ -856,6 +874,7 @@ export function buildFX(): FX {
     const segs = Math.max(1, Math.ceil(sweep * RAINBOW.seg));
     rainbow.geometry.setDrawRange(0, segs * RB_IDX_PER_SEG);
     rainbowMat.opacity = L0;
+    rainbowMat.depthWrite = L0 >= 0.999; // no depth while it fades, so it never hides what is behind it
     rainbow.visible = L0 > 0;
     const r = R.rainbow;
     for (let i = 0; i < N.rainbowGl; i++) {
@@ -904,7 +923,7 @@ export function buildFX(): FX {
     const c = activeCue(FX_CUES.toolSparkles, te);
     if (!c) return;
     const age = te - c.t;
-    const [bx, by, bz] = a.brushHead;
+    const [bx, by, bz] = a.toolTip;
     const pulse = (x0: number) => sm(x0, x0 + 0.06, age) * (1 - sm(x0 + 0.1, x0 + 0.4, age));
     glints.set(S.toolGl, bx, by, bz, 0.3 * Math.max(pulse(0), pulse(0.45)), 1, age * 2);
     for (let j = 1; j < N.toolGl; j++) {
@@ -932,7 +951,7 @@ export function buildFX(): FX {
   const pools = [blobs, bubbles, drops, rings, stars];
   return {
     group,
-    update(t, a, timeOf = (_n, tt) => tt) {
+    update(t, a, timeOf = SAME_TIME) {
       for (const p of pools) p.reset();
       haze.reset();
       glints.reset();
@@ -943,6 +962,7 @@ export function buildFX(): FX {
       (column.material as THREE.MeshPhysicalMaterial).opacity = 0;
       rainbow.visible = false;
       rainbowMat.opacity = 0;
+      rainbowMat.depthWrite = false;
       rainbow.geometry.setDrawRange(0, 0);
 
       drawStink(timeOf('stinkCloud', t), a);

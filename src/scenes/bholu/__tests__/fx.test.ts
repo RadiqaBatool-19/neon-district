@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { buildFX, fxState, fountainTarget, FX_CUES, type FxAnchors, type FxName } from '../fx';
+import { buildFX, fxState, fountainTarget, FX_CUES, type FxAnchors } from '../fx';
 import { B, SCENES, SFX, REWIND } from '../score';
 import { PLACES, inPond } from '../world';
 
@@ -10,7 +10,33 @@ const A: FxAnchors = {
   flyPos: [1.2, 0.8, -3.5],
   brushHead: [0.5, 0.85, -1.8],
   spitFrom: [0.9, 0.95, -2.1],
+  munniPos: [-0.6, 0.95, -1.6],
+  toolTip: [0.3, 1.45, -2.3],
 };
+
+/** Positions of the visible instances of one instanced mesh. */
+function instancePositions(g: THREE.Group, name: string): THREE.Vector3[] {
+  const m = g.getObjectByName(name) as THREE.InstancedMesh;
+  const out: THREE.Vector3[] = [];
+  const mm = new THREE.Matrix4();
+  for (let i = 0; i < m.count; i++) {
+    m.getMatrixAt(i, mm);
+    if (mm.elements[0] === 0 && mm.elements[5] === 0 && mm.elements[10] === 0) continue;
+    out.push(new THREE.Vector3().setFromMatrixPosition(mm));
+  }
+  return out;
+}
+/** Positions of the lit points of a point cloud. */
+function pointPositions(g: THREE.Group, name: string): THREE.Vector3[] {
+  const geo = (g.getObjectByName(name) as THREE.Points).geometry;
+  const p = geo.attributes.position;
+  const al = geo.attributes.aAlpha;
+  const out: THREE.Vector3[] = [];
+  for (let i = 0; i < al.count; i++) if (al.getX(i) > 0) out.push(new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)));
+  return out;
+}
+const centroid = (v: THREE.Vector3[]) => v.reduce((s, x) => s.add(x), new THREE.Vector3()).divideScalar(Math.max(1, v.length));
+const v3 = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2]);
 
 /** Everything update() writes: instance matrices and colours, point attributes, opacities, visibility, draw ranges. */
 function snapshot(g: THREE.Group): unknown[] {
@@ -109,16 +135,64 @@ describe('fx: procedural effects', () => {
     }
   });
 
-  it('timeOf picks each effect its own clock', () => {
+  it('timeOf gives every effect its clock: all names to one time equals that time', () => {
+    const T0 = B(17) + 1; // the scene-4 yawn: stink, shockwave and faint stars all play
     const fx = buildFX();
-    const replay = (n: FxName, t: number) => (n === 'stinkCloud' || n === 'faintStars' ? t - B(16) : t);
-    fx.update(B(17) + 1, A, replay);
-    const a = snapshot(fx.group);
-    fx.update(B(1) + 1, A);
-    const b = snapshot(fx.group);
-    // the replayed frame also shows the scene-4 shockwave, so the two differ, but both show the cloud
-    expect(a).not.toEqual(b);
-    expect(fxState(B(1) + 1).stinkCloud).toBeGreaterThan(0.5);
+    fx.update(30, A, () => T0); // real time 30 plays nothing on its own
+    const fresh = buildFX();
+    fresh.update(T0, A);
+    expect(snapshot(fx.group)).toEqual(snapshot(fresh.group));
+  });
+
+  it('timeOf drives each effect alone: only the stink cloud replays', () => {
+    const fx = buildFX();
+    fx.update(30, A, (n, t) => (n === 'stinkCloud' ? B(1) + 1 : t));
+    const shown: string[] = [];
+    fx.group.traverse((o) => {
+      if ((o instanceof THREE.Mesh || o instanceof THREE.Points) && o.visible) shown.push(o.name);
+    });
+    // the cloud's clay puffs and its soft haze, nothing else
+    expect(shown.sort()).toEqual(['fx.blobs', 'fx.haze']);
+    expect(instancePositions(fx.group, 'fx.blobs').length).toBeGreaterThan(10);
+  });
+
+  it('the 8c foam blast lands on Munni', () => {
+    const blastT = FX_CUES.foam[1].t;
+    const fx = buildFX();
+    const mouth = v3(A.bholuMouth);
+    const munni = v3(A.munniPos);
+    // the mouth foam (scene 7-9) is also blobs; compare against a frame with the blast's pieces still at the mouth
+    fx.update(blastT + 0.02, A);
+    const early = centroid(instancePositions(fx.group, 'fx.blobs'));
+    fx.update(blastT + 1.0, A);
+    const late = centroid(instancePositions(fx.group, 'fx.blobs'));
+    expect(late.distanceTo(munni)).toBeLessThan(early.distanceTo(munni) - 0.3);
+    expect(late.distanceTo(munni)).toBeLessThan(late.distanceTo(mouth));
+    // move Munni: the blast follows her
+    const moved = { ...A, munniPos: [A.munniPos[0] + 1, A.munniPos[1], A.munniPos[2]] as typeof A.munniPos };
+    fx.update(blastT + 1.0, moved);
+    expect(centroid(instancePositions(fx.group, 'fx.blobs')).x).toBeGreaterThan(late.x + 0.4);
+  });
+
+  it('scene-5 tool sparkles glint at the tool tip, not the brush head', () => {
+    const t = FX_CUES.toolSparkles[0].t + 0.3;
+    const fx = buildFX();
+    fx.update(t, A);
+    const g = pointPositions(fx.group, 'fx.glints');
+    expect(g.length).toBeGreaterThan(0);
+    for (const p of g) expect(p.distanceTo(v3(A.toolTip))).toBeLessThan(0.2);
+    const s = instancePositions(fx.group, 'fx.stars');
+    expect(s.length).toBeGreaterThan(0);
+    for (const p of s) expect(p.distanceTo(v3(A.toolTip))).toBeLessThan(0.2);
+  });
+
+  it('bubble fill ends with its last pop, before the next scene', () => {
+    for (const c of FX_CUES.bubbleFill) {
+      const run = SFX.pop.filter((e) => e.t >= c.t - 1e-9 && e.t <= c.t + c.d);
+      expect(c.t + c.d).toBeCloseTo(run[run.length - 1].t + 0.625, 6);
+      expect(fxState(c.t + c.d + 0.01).bubbleFill).toBe(0);
+    }
+    expect(FX_CUES.bubbleFill[0].t + FX_CUES.bubbleFill[0].d).toBeLessThanOrEqual(SCENES[7].t0 + 1e-9);
   });
 
   it('few draw calls, nothing drawn when nothing plays', () => {
