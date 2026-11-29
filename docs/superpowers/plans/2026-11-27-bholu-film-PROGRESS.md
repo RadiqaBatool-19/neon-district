@@ -1,6 +1,6 @@
 # Bholu film: build progress
 
-Last updated: 2026-11-28 · Branch: `feat/bholu-film` (local only, not pushed)
+Last updated: 2026-11-29 · Branch: `feat/bholu-film` (local only, not pushed)
 
 - **Plan:** `docs/superpowers/plans/2026-11-27-bholu-film.md` (18 tasks)
 - **Design / spec:** `docs/superpowers/specs/2026-11-27-bholu-film-design.md`
@@ -18,7 +18,7 @@ Last updated: 2026-11-28 · Branch: `feat/bholu-film` (local only, not pushed)
 | 6 | Munni, Mithu, fly, ducks, frog (and move the sculpt kit to `characters/sculpt.ts`) | ✅ Done, review approved | `88f0ecb`, `9511b8f` |
 | 7 | **Character showcase: STOP for the user's approval** | ✅ **Approved by the user on 2026-11-29**, after two polish rounds (round 2: Bholu redesigned as a water buffalo, plus continuous tooth bands). The screenshots in `docs/superpowers/showcase/` predate the polish. The user authorised fixing visual issues found along the way. | `5df2058`, `352fd8a`, `96e7a20` |
 | 8 | Acting system and props (plus character touch-ups, teeth curve, toothpaste tube) | ✅ Done, review approved | `166f8ed`, `fc59de6`, `142314d` |
-| 9 | Village pond world and morning sky | 🔄 In progress | |
+| 9 | Village pond world and morning sky | 🔄 Built (`f9b1d63`). **Fix round 1 in progress:** add the rooster (crow at the `SFX.rooster` time, scene 2b) and move `bankMud` out of the water, plus test and triangle trims. Then re-review. | `f9b1d63` |
 | 10 | Effects | ⏳ | |
 | 11 | Film camera, time mapping, rewind, full engine | ⏳ | |
 | 12 | Act 1: scenes 1–4 | ⏳ | |
@@ -29,7 +29,17 @@ Last updated: 2026-11-28 · Branch: `feat/bholu-film` (local only, not pushed)
 | 17 | MP4 export (+ separate WebM) | ⏳ | |
 | 18 | Docs and final check | ⏳ | |
 
-**Next decision for the user:** at Task 7, approve the character screenshots, and listen to the soundtrack WAV that Task 3 writes to the session scratchpad (`bholu-mix.wav`). Regenerate it if the scratchpad has been cleared.
+**Next step:** finish Task 9's fix round (commit subject `fix(bholu): rooster, dry mud bank, world tests`). If that commit is missing, redo the fixes listed in the Task 9 row. Then re-review Task 9 and continue with Task 10. No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
+
+**Carry to Task 11:**
+- map scene 1 and the 2a rewind to scene 4's time for `dayAt`
+- apply `dayAt`'s sun, `sunI`, fog and `fogD` to the engine's light, fog and env
+
+**Carry to the act tasks (12–14):**
+- every track carries its own placement (`x`, `y`, `z`, `ry`)
+- Bholu's teeth come from `registerTeeth` keys, not from tracks
+- start the paste's tube ride at the squeeze (bar 35)
+- keep authored `ry` values within π of each other
 
 ## How to resume in a new session
 
@@ -53,4 +63,7 @@ Last updated: 2026-11-28 · Branch: `feat/bholu-film` (local only, not pushed)
 - **R8:** `overlay.ts` (Task 15) defines `FONT_STACK` and `fontsReady()`. Task 16 and Task 17 use them.
 - **Task 2:** The achoo sound lands on the sung word "ACHOO!" (B(32, 3.5) = 81.875 s), derived from the lyric timing.
 - **Task 2:** `Ev.k` carries dholak strokes (`dha ge na ti te`), `'fill'`, `'double'` (chorus 2 marimba doubling) and chord names on harmonium events.
+- **Task 7 gate:** Bholu was redesigned as a water buffalo: dark blue-black `#1f2a42`, a charcoal muzzle, swept-back crescent horns, and ears sticking out sideways. The teeth are continuous cartoon bands. The horns don't cast a shadow, which also removes them from the ground shadow; revisit later.
+- **Task 8:** `'tube'` was added to `PropId`. The paste rides the tube nozzle, then the brush. Bholu's teeth are a pure curve (`registerTeeth`/`teethAt`, dirty by default) that `poseAt` overlays.
+- **Task 9:** the rooster lives in `world.ts`; no other task builds it.
 - **Task 3:** The builders can't listen to audio. The builder checks the mix objectively instead, and the user listens at the Task 7 gate.
