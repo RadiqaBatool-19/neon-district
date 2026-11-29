@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { Batch, clamp, lerp, mat, mergeAll, noise1, rng, sm, TAU } from '../chaiwala/util';
 import { PAL, canvasTex, clay } from './look';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { SCENES, SFX } from './score';
+import { B, SCENES, SFX } from './score';
 import { bez, buildJoints, cap, ell, geoOf, lump, mottled, sculpt, skinnedOf, skinWeights, smax, smin, type P3, type Sculpt, type SkinBone } from './characters/sculpt';
 
 // ============================================================================================ the pond and the land
@@ -145,6 +145,30 @@ export const PLACES = Object.freeze({
   roosterRoof: Object.freeze(new THREE.Vector3(HOUSES[0].w / 2 - 0.12, HOUSES[0].h + 0.3, HOUSES[0].d / 2 - 0.12).applyMatrix4(_house0)),
 });
 export type PlaceName = keyof typeof PLACES;
+
+// ============================================================================================ the lotus in the stink
+
+/** Scene 4a's yawn (the stink that sends the shockwave across the pond). */
+const STINK4_T = SFX.stink.find((e) => e.t >= SCENES[3].t0 && e.t < SCENES[3].t1)!.t;
+/** fx.ts drawShockwave's ring: radius R(age) = 9.5 (1 − e^(−1.3 age)) / (1 − e^(−1.3 · 2.6)), round Bholu's mouth. */
+const SHOCK_R = 9.5;
+const SHOCK_N = 1 - Math.exp(-1.3 * 2.6);
+/** Where the ring starts (Bholu's mouth at the yawn, on the bank in front of his wallow). */
+const SHOCK_O = [PLACES.bankMud.x - 0.3, PLACES.bankMud.z + 1.0] as const;
+/** Scene 11b: the flowers perk up as the ducks come back. */
+const PERK_T = B(58, 2);
+
+/**
+ * How far the lotus flower at (x, z) droops at time `light` (0 upright … 1 wilted): it wilts as the scene-4
+ * shockwave reaches it and perks up again in scene 11b. Pure. It reads the frame's "moment" clock (the one
+ * daylight uses), so scene 1, the cold open on the same yawn, and the rewind show the same moment.
+ */
+export function lotusDroop(light: number, x: number, z: number): number {
+  const d = Math.hypot(x - SHOCK_O[0], z - SHOCK_O[1]);
+  const f = Math.min(0.999, (d * SHOCK_N) / SHOCK_R);
+  const reach = STINK4_T + Math.min(2.6, -Math.log(1 - f) / 1.3);
+  return sm(reach, reach + 0.5, light) * (1 - sm(PERK_T, PERK_T + 1.2, light));
+}
 
 // ============================================================================================ the morning
 
@@ -502,13 +526,22 @@ function buildLilies(pads: Pad[]) {
   const lotus = new THREE.InstancedMesh(petals, vclay(0.6, 0.35), flowers.length);
   lotus.name = 'lotus';
   lotus.castShadow = true;
-  flowers.forEach((p, i) => lotus.setMatrixAt(i, compose(p.x + p.s * 0.55, WATER_Y + 0.01, p.z + p.s * 0.2, 0, p.rot, 0, 1.2 + 0.4 * R())));
+  const blooms = flowers.map((p) => ({ x: p.x + p.s * 0.55, z: p.z + p.s * 0.2, rot: p.rot, s: 1.2 + 0.4 * R() }));
+  /** Pose the open flowers for a droop level per flower (0 upright … 1 wilted: tipped over, petals sagging). */
+  const poseLotus = (droop: (x: number, z: number) => number) => {
+    blooms.forEach((b, i) => {
+      const k = droop(b.x, b.z);
+      lotus.setMatrixAt(i, compose(b.x, WATER_Y + 0.01 - 0.015 * k, b.z, 1.05 * k, b.rot, 0.25 * k, b.s, b.s * (1 - 0.35 * k), b.s));
+    });
+    lotus.instanceMatrix.needsUpdate = true;
+  };
+  poseLotus(() => 0);
   const budMesh = new THREE.InstancedMesh(bud, vclay(0.6, 0.35), buds.length);
   budMesh.name = 'lotusBuds';
   budMesh.castShadow = true;
   buds.forEach((p, i) => budMesh.setMatrixAt(i, compose(p.x - p.s * 0.6, WATER_Y, p.z - p.s * 0.3, 0.1 * (R() - 0.5), 0, 0.1 * (R() - 0.5), 1 + 0.4 * R())));
   g.add(lotus, budMesh);
-  return { group: g, pads: padMesh };
+  return { group: g, pads: padMesh, poseLotus };
 }
 
 function buildReeds(time: { value: number }) {
@@ -1146,6 +1179,7 @@ export function buildWorld(): World {
       lilies.pads.setMatrixAt(i, compose(p.x, y, p.z, 0, r, 0, p.s));
     }
     lilies.pads.instanceMatrix.needsUpdate = true;
+    lilies.poseLotus((x, z) => lotusDroop(light, x, z));
     rooster.pose(t);
 
     // mist drifts slowly and thins out as the sun climbs

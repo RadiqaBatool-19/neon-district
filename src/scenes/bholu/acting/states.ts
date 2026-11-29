@@ -436,7 +436,18 @@ const ARMS_DOWN: J = { armL_upper: [0, 0, 0.1], armR_upper: [0, 0, -0.1] };
 const MUNNI_FACE = { happy: { mouth: { smile: 1 }, browUp: 0.3, blush: 0.3 } as Partial<FaceControls> };
 
 const MUNNI: Record<string, StateFn> = {
-  idle: (l, _d, p) => pose(p, add(ARMS_DOWN, breathM(l), { head: [0, 0, 0.05 * Math.sin(l * 0.9)] }), { ...MUNNI_FACE.happy, ...blinkFace(l, 1, 0.4) }),
+  idle: (l, _d, p) => {
+    // optional moods (Task 12): p.alarm 0 … 1 eyes go wide (3c "oh no, oh no!"), p.wince 0 … 1 a polite wince (3b)
+    const al = (p.alarm ?? 0) * sm(0, 0.5, l);
+    const wi = (p.wince ?? 0) * sm(0, 0.35, l);
+    const happy = { ...MUNNI_FACE.happy, ...blinkFace(l, 1, 0.4) };
+    const j = add(ARMS_DOWN, breathM(l), { head: [-0.1 * al + 0.06 * wi, 0.12 * wi, 0.05 * Math.sin(l * 0.9) * (1 - al) - 0.14 * wi], spine: [-0.06 * al - 0.05 * wi, 0, 0] });
+    if (al <= 0 && wi <= 0) return pose(p, j, happy);
+    const alarmed: Partial<FaceControls> = { mouth: { o: 0.8 }, mouthOpen: 0.3, eyeOpenL: 1.3, eyeOpenR: 1.3, browL: 0.5, browR: 0.5, browUp: 1, blush: 0.2 };
+    const winced: Partial<FaceControls> = { mouth: { smile: 0.45, ew: 0.65 }, mouthOpen: 0.04, eyeOpenL: 0.4, eyeOpenR: 0.55, browL: 0.45, browR: -0.25, browUp: 0.15, blush: 0.45, squash: 0.12 };
+    const face = blendPose(blendPose({ joints: {}, face: happy }, { joints: {}, face: winced }, clamp(wi)), { joints: {}, face: alarmed }, clamp(al)).face;
+    return pose(p, j, face);
+  },
   walk: (l, d, p) => {
     // a skipping walk (skip 0 … 1 adds the hop)
     const skip = p.skip ?? 0.5;
