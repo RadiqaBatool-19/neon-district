@@ -19,8 +19,8 @@ Last updated: 2026-11-29 · Branch: `feat/bholu-film` (local only, not pushed)
 | 7 | **Character showcase: STOP for the user's approval** | ✅ **Approved by the user on 2026-11-29**, after two polish rounds (round 2: Bholu redesigned as a water buffalo, plus continuous tooth bands). The screenshots in `docs/superpowers/showcase/` predate the polish. The user authorised fixing visual issues found along the way. | `5df2058`, `352fd8a`, `96e7a20` |
 | 8 | Acting system and props (plus character touch-ups, teeth curve, toothpaste tube) | ✅ Done, review approved | `166f8ed`, `fc59de6`, `142314d` |
 | 9 | Village pond world and morning sky (plus the rooster, which no other task builds) | ✅ Done, review approved after 1 fix round | `f9b1d63`, `9e7a102` |
-| 10 | Effects | 🔄 In progress | |
-| 11 | Film camera, time mapping, rewind, full engine | ⏳ | |
+| 10 | Effects (`FxAnchors` gains `munniPos` and `toolTip`) | ✅ Done, review approved after 1 fix round | `ed1b6cf`, `62bc924` |
+| 11 | Film camera, time mapping, rewind, full engine | 🔄 In progress | |
 | 12 | Act 1: scenes 1–4 | ⏳ | |
 | 13 | Act 2: scenes 5–8 | ⏳ | |
 | 14 | Act 3: scenes 9–12 | ⏳ | |
@@ -29,12 +29,15 @@ Last updated: 2026-11-29 · Branch: `feat/bholu-film` (local only, not pushed)
 | 17 | MP4 export (+ separate WebM) | ⏳ | |
 | 18 | Docs and final check | ⏳ | |
 
-**Next step:** Task 10 (effects). If its commit `feat(bholu): …effects…` is missing, redo it from its brief; if it exists but isn't reviewed, review it. No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
+**Next step:** Task 11 (camera, time mapping, engine). If its commit is missing, redo it from its brief; if it exists but isn't reviewed, review it. No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
 
 **Carry to Task 11:**
 - map scene 1 and the 2a rewind to scene 4's time for `dayAt`
 - apply `dayAt`'s sun, `sunI`, fog and `fogD` to the engine's light, fog and env
 - dispose the rooster's skeleton (`SkinnedMesh.skeleton`) in `engine.dispose`
+- feed every `FxAnchors` field every frame, including `munniPos` and `toolTip` (the tip of Mithu's tool in scene 5)
+- `FX.update(t, a, fxTimeFor)`
+- the geyser base is `PLACES.pondSwim`
 
 **Carry to the act tasks (12–14):**
 - every track carries its own placement (`x`, `y`, `z`, `ry`)

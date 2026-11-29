@@ -388,7 +388,7 @@ The sun rises through scene 2 and reaches a clear morning by scene 11. `spitSpot
 - Produces:
   - `buildFX(): FX`
   - `interface FX { group: THREE.Group; update(t: number, a: FxAnchors): void }`
-  - `interface FxAnchors { bholuMouth: Vec3; bholuNose: Vec3; flyPos: Vec3; brushHead: Vec3; spitFrom: Vec3 }`
+  - `interface FxAnchors { bholuMouth: Vec3; bholuNose: Vec3; flyPos: Vec3; brushHead: Vec3; spitFrom: Vec3; munniPos: Vec3; toolTip: Vec3 }` (munniPos and toolTip were added in Task 10’s fix round)
   - `FX_CUES` holds the times each effect plays, derived from `SFX`:
     - `stinkCloud`
     - `shockwave` (scene 4 only)
