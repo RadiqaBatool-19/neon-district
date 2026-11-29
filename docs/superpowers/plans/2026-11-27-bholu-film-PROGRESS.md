@@ -20,8 +20,8 @@ Last updated: 2026-11-29 · Branch: `feat/bholu-film` (local only, not pushed)
 | 8 | Acting system and props (plus character touch-ups, teeth curve, toothpaste tube) | ✅ Done, review approved | `166f8ed`, `fc59de6`, `142314d` |
 | 9 | Village pond world and morning sky (plus the rooster, which no other task builds) | ✅ Done, review approved after 1 fix round | `f9b1d63`, `9e7a102` |
 | 10 | Effects (`FxAnchors` gains `munniPos` and `toolTip`) | ✅ Done, review approved after 1 fix round | `ed1b6cf`, `62bc924` |
-| 11 | Film camera, time mapping, rewind, full engine | 🔄 In progress | |
-| 12 | Act 1: scenes 1–4 | ⏳ | |
+| 11 | Film camera, time mapping, rewind, full engine (with performer culling) | ✅ Done, review approved after 1 fix round | `b97b4d2`, `9f17f15` |
+| 12 | Act 1: scenes 1–4 | 🔄 In progress | |
 | 13 | Act 2: scenes 5–8 | ⏳ | |
 | 14 | Act 3: scenes 9–12 | ⏳ | |
 | 15 | Overlay: karaoke, bubbles, cards | ⏳ | |
@@ -29,7 +29,7 @@ Last updated: 2026-11-29 · Branch: `feat/bholu-film` (local only, not pushed)
 | 17 | MP4 export (+ separate WebM) | ⏳ | |
 | 18 | Docs and final check | ⏳ | |
 
-**Next step:** Task 11 (camera, time mapping, engine). If its commit is missing, redo it from its brief; if it exists but isn't reviewed, review it. No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
+**Next step:** Task 12 (Act 1: scenes 1–4). If its commit is missing, redo it from its brief; if it exists but isn't reviewed, review it. No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
 
 **Carry to Task 11:**
 - map scene 1 and the 2a rewind to scene 4's time for `dayAt`
@@ -40,6 +40,10 @@ Last updated: 2026-11-29 · Branch: `feat/bholu-film` (local only, not pushed)
 - the geyser base is `PLACES.pondSwim`
 
 **Carry to the act tasks (12–14):**
+- `ON_STAGE` in `film.ts` sets who is visible per scene; widen it for continuity (the fainted fly on its pad in scenes 5–11, the ducks and frog in wide shots of scenes 3 and 12)
+- shot ids for scenes 7 and 10 are 7a–7f and 10a–10c
+- register real shot cameras through `registerShotCams`
+- poses and effects run on `shotTime`
 - every track carries its own placement (`x`, `y`, `z`, `ry`)
 - Bholu's teeth come from `registerTeeth` keys, not from tracks
 - start the paste's tube ride at the squeeze (bar 35)
