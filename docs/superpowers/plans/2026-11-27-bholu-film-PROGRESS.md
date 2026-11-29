@@ -18,8 +18,8 @@ Last updated: 2026-11-29 · Branch: `feat/bholu-film` (local only, not pushed)
 | 6 | Munni, Mithu, fly, ducks, frog (and move the sculpt kit to `characters/sculpt.ts`) | ✅ Done, review approved | `88f0ecb`, `9511b8f` |
 | 7 | **Character showcase: STOP for the user's approval** | ✅ **Approved by the user on 2026-11-29**, after two polish rounds (round 2: Bholu redesigned as a water buffalo, plus continuous tooth bands). The screenshots in `docs/superpowers/showcase/` predate the polish. The user authorised fixing visual issues found along the way. | `5df2058`, `352fd8a`, `96e7a20` |
 | 8 | Acting system and props (plus character touch-ups, teeth curve, toothpaste tube) | ✅ Done, review approved | `166f8ed`, `fc59de6`, `142314d` |
-| 9 | Village pond world and morning sky | 🔄 Built (`f9b1d63`). **Fix round 1 in progress:** add the rooster (crow at the `SFX.rooster` time, scene 2b) and move `bankMud` out of the water, plus test and triangle trims. Then re-review. | `f9b1d63` |
-| 10 | Effects | ⏳ | |
+| 9 | Village pond world and morning sky (plus the rooster, which no other task builds) | ✅ Done, review approved after 1 fix round | `f9b1d63`, `9e7a102` |
+| 10 | Effects | 🔄 In progress | |
 | 11 | Film camera, time mapping, rewind, full engine | ⏳ | |
 | 12 | Act 1: scenes 1–4 | ⏳ | |
 | 13 | Act 2: scenes 5–8 | ⏳ | |
@@ -29,11 +29,12 @@ Last updated: 2026-11-29 · Branch: `feat/bholu-film` (local only, not pushed)
 | 17 | MP4 export (+ separate WebM) | ⏳ | |
 | 18 | Docs and final check | ⏳ | |
 
-**Next step:** finish Task 9's fix round (commit subject `fix(bholu): rooster, dry mud bank, world tests`). If that commit is missing, redo the fixes listed in the Task 9 row. Then re-review Task 9 and continue with Task 10. No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
+**Next step:** Task 10 (effects). If its commit `feat(bholu): …effects…` is missing, redo it from its brief; if it exists but isn't reviewed, review it. No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
 
 **Carry to Task 11:**
 - map scene 1 and the 2a rewind to scene 4's time for `dayAt`
 - apply `dayAt`'s sun, `sunI`, fog and `fogD` to the engine's light, fog and env
+- dispose the rooster's skeleton (`SkinnedMesh.skeleton`) in `engine.dispose`
 
 **Carry to the act tasks (12–14):**
 - every track carries its own placement (`x`, `y`, `z`, `ry`)
