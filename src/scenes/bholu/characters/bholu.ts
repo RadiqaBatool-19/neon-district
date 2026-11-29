@@ -326,7 +326,7 @@ function paintJaw(x: number, y: number, z: number, out: THREE.Color) {
   const Z = z + JAW_HINGE[2];
   // a pale chin and lower lip, fading back under the jaw like a chevron
   const chin = sm(0.24, 0.36, Z - 0.2 * Math.abs(x) - 0.25 * (Y + 0.17));
-  out.copy(C.body).lerp(C.chin, 0.5 * chin);
+  out.copy(C.body).lerp(C.chin, 0.28 * chin); // subtle
   mottled(out, x, y, z, 0.035);
 }
 
@@ -565,9 +565,20 @@ export function buildBholu(): Character {
   }
 
   // ---- the head
-  head.add(meshOf(geoOf(S.head), skin, 'skull'));
+  // the skull gets a touch more sheen than the body, so the broad nose pad catches a soft highlight
+  const skullMat = clay(white, 0.6);
+  skullMat.vertexColors = true;
+  skullMat.sheen = 0.45;
+  skullMat.sheenRoughness = 0.45;
+  head.add(meshOf(geoOf(S.head), skullMat, 'skull'));
   jaw.add(meshOf(geoOf(S.jaw), skin, 'chin'));
-  for (const side of [1, -1] as const) head.add(meshOf(hornGeo(side), hornMat, 'horn'));
+  for (const side of [1, -1] as const) {
+    // the horns cast no shadow: from the morning sun their crisp shadow fell across his neck and back like a
+    // strap. The body and head still cast the ground shadow.
+    const horn = meshOf(hornGeo(side), hornMat, 'horn');
+    horn.castShadow = false;
+    head.add(horn);
+  }
   // the inside of the mouth, seen from the side when the jaw drops (stretched every apply)
   const cavity = meshOf(new THREE.SphereGeometry(1, 20, 12), cavityMat, 'mouthCavity');
   cavity.castShadow = false;
@@ -611,9 +622,11 @@ export function buildBholu(): Character {
   const extra = (p: Pose, f: FaceControls) => {
     // jaw and mouth cavity follow the lips
     const drop = Math.max(0, lipRest - minY(lowerLip));
-    jaw.position.y -= drop;
-    jaw.position.z -= drop * 0.12;
-    jaw.rotation.x += drop * 0.9;
+    // mostly a hinge: the chin swings down about the jaw joint so its front follows the lower lip and its
+    // underside stays a clean line back to the throat (sliding the whole chin down left a hanging lobe)
+    jaw.position.y -= drop * 0.2;
+    jaw.position.z -= drop * 0.04;
+    jaw.rotation.x += Math.atan2(drop * 0.85, 0.34);
     cavity.visible = drop > 0.004;
     cavity.position.set(0, L.mouth[1] - 0.01 - drop * 0.5, L.mouth[2] - 0.1);
     cavity.scale.set(MOUTH_W * 0.42, Math.max(1e-3, 0.02 + drop * 0.5), 0.08);

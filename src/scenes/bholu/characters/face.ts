@@ -210,10 +210,12 @@ interface MuzzleDef {
   /** Lip section [height, depth] and how far the lip normals are bent toward the face (see makeTube). */
   lipAspect: [number, number];
   lipSoften: number;
+  /** How deep the grooves between the teeth are cut (1 = cartoon-chunky; small = a clean, smooth strip). */
+  groove: number;
 }
 const MUZZLES: Record<Exclude<Muzzle, 'beak'>, MuzzleDef> = {
-  buffalo: { lipR: 0.075, wrap: 0.35, openD: 0.8, teeth: 5, teethSpan: 0.6, toothH: 0.3, toothT: 0.42, skin: PAL.bholu, lip: PAL.bholuLip, lipAspect: [1, 0.55], lipSoften: 0.55 },
-  girl: { lipR: 0.055, wrap: 0.25, openD: 0.7, teeth: 6, teethSpan: 0.56, toothH: 0.19, toothT: 0.4, skin: PAL.munniSkin, lip: '#b5605a', lipAspect: [1, 1], lipSoften: 0 },
+  buffalo: { lipR: 0.075, wrap: 0.35, openD: 0.8, teeth: 5, teethSpan: 0.6, toothH: 0.3, toothT: 0.42, skin: PAL.bholu, lip: PAL.bholuLip, lipAspect: [1, 0.55], lipSoften: 0.55, groove: 1 },
+  girl: { lipR: 0.055, wrap: 0.25, openD: 0.7, teeth: 6, teethSpan: 0.56, toothH: 0.19, toothT: 0.4, skin: PAL.munniSkin, lip: '#b5605a', lipAspect: [1, 1], lipSoften: 0, groove: 0.12 }, // a clean white strip: barely-there grooves
 };
 
 const MOUTH_N = 17;
@@ -590,7 +592,9 @@ export function buildFace(opts: FaceOpts): { group: THREE.Group; set(f: FaceCont
           const ut = s * teeth;
           const dd = Math.abs(ut - Math.round(ut)); // distance to the nearest tooth boundary, in teeth
           const inside = Math.round(ut) > 0 && Math.round(ut) < teeth; // the strip's own ends are not grooves
-          const groove = inside ? Math.exp(-Math.pow(dd / 0.08, 2)) : 0;
+          // (a shallow groove is also a wider, softer one, so it never shades as a thin dark line)
+          const gw = 0.08 / Math.sqrt(Math.max(0.1, def.groove));
+          const groove = inside ? Math.exp(-Math.pow(dd / gw, 2)) : 0;
           const end = Math.sqrt(Math.min(1, Math.min(s, 1 - s) / 0.05)); // closes each end smoothly
           const arc = 0.78 + 0.22 * Math.pow(Math.sin(Math.PI * s), 0.6); // shorter teeth toward the corners
           return { u: lerp(u0, u1, s), s, groove, end, arc };
@@ -637,10 +641,10 @@ export function buildFace(opts: FaceOpts): { group: THREE.Group; set(f: FaceCont
             for (let j = 0; j < RAD; j++) {
               const { c, s: sn, sz, sy } = SEC[j];
               const front = Math.pow(Math.max(0, c), 1.5);
-              const off = (sz * th) / 2 - groove * front * th * 0.16; // a soft groove between the teeth on the front face
+              const off = (sz * th) / 2 - def.groove * groove * front * th * 0.16; // a soft groove between the teeth on the front face
               // a little scallop on the biting edge where two teeth meet
               const edge = top ? Math.max(0, -sn) : Math.max(0, sn);
-              const y = cy + (sy * hc) / 2 + (top ? 1 : -1) * groove * edge * hc * 0.06;
+              const y = cy + (sy * hc) / 2 + (top ? 1 : -1) * def.groove * groove * edge * hc * 0.06;
               const o = (i * RAD + j) * 3;
               pos[o] = cx + nx * off;
               pos[o + 1] = y;

@@ -5,10 +5,10 @@ import * as THREE from 'three';
 
 export const PAL = {
   // Bholu, the water buffalo
-  bholu: '#262b36', // deep charcoal slate body (a water buffalo, not a grey cow)
+  bholu: '#1f2a42', // deep blue-black slate body (a water buffalo, not a grey cow); cool enough to stay slate under the warm key
   bholuD: '#222226', // shaded underside: a warm near-black, not navy
-  bholuMuzzle: '#18181b', // the broad, dark, flat nose pad
-  bholuNostril: '#0f0d10',
+  bholuMuzzle: '#4a4445', // the broad, flat nose pad: a warmer, lighter charcoal than the head, so it reads
+  bholuNostril: '#09080a', // nostrils clearly darker than the pad
   bholuLip: '#4a464b', // a touch paler than the pad, so the mouth line reads
   bholuChin: '#8d8a85', // the pale chin and lower-lip patch water buffalo have
   bholuEarIn: '#6d6266', // inside of the ear, a dusky pinkish grey

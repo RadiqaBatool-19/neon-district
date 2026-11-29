@@ -219,7 +219,7 @@ describe('Character.apply', () => {
 
 describe('look', () => {
   it('PAL carries the spec colours', () => {
-    expect(PAL.bholu).toBe('#262b36'); // deep charcoal: a water buffalo, not a grey cow
+    expect(PAL.bholu).toBe('#1f2a42'); // deep blue-black slate: a water buffalo, not a grey cow
   });
   it('clay is a matte physical material with sheen 0.3', () => {
     const m = clay('#ff0000');
