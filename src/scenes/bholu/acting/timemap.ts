@@ -1,13 +1,15 @@
 // TIME MAP: which clock each performer and each effect reads at film time t. Pure in t.
 //
-// - Everything starts from pictureTime(t) (film.ts): the rewind plays scene 1 backwards for the whole picture.
+// - Everything starts from the picture clock shotTime(t) (film.ts): pictureTime, held just inside scene 1 at the
+//   rewind's first instant, so the camera, light, cast, props and effects all read one clock on every frame.
+//   The rewind plays scene 1 backwards for the whole picture.
 // - A Replay re-runs listed performers and effects from an earlier take: inside [t0, t1) they are evaluated at
 //   t − offset (scene 4a is scene 1's yawn seen wide). Task 12 fills REPLAYS; it is empty until then.
 // - The rewind's own overlay effect (fx 'rewindFx': whirr wobble and scanlines) is not part of the picture
 //   being rewound, so it always runs on film time t (on picture time it would never play).
 // The engine calls poseAt(who, poseTimeFor(who, t)) and gives each effect fxTimeFor(name, t). Props follow their
 // holder's clock. The camera, world (sky, water) and overlay use t (the camera via pictureTime).
-import { pictureTime } from '../film';
+import { shotTime } from '../film';
 import type { FxName } from '../fx';
 import type { Who } from './states';
 
@@ -38,7 +40,7 @@ export function clearReplays() {
 
 /** The pose clock of `who` at film time t. */
 export function poseTimeFor(who: Who, t: number): number {
-  const p = pictureTime(t);
+  const p = shotTime(t);
   for (const r of REPLAYS) if (t >= r.t0 && t < r.t1 && r.performers.includes(who)) return p - r.offset;
   return p;
 }
@@ -46,7 +48,7 @@ export function poseTimeFor(who: Who, t: number): number {
 /** The clock of effect `fx` at film time t. */
 export function fxTimeFor(fx: FxName, t: number): number {
   if (fx === 'rewindFx') return t;
-  const p = pictureTime(t);
+  const p = shotTime(t);
   for (const r of REPLAYS) if (t >= r.t0 && t < r.t1 && r.fx.includes(fx)) return p - r.offset;
   return p;
 }

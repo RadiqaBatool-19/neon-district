@@ -176,11 +176,14 @@ function Player({ mode }: { mode: Mode }) {
   const togglePlay = useCallback(() => {
     const c = clock.current;
     if (c.playing) c.t = c.t + (performance.now() - c.at) / 1000;
+    // the film held on its last frame: play again from the start
+    const shots = engineModRef.current?.SHOTS;
+    if (mode === 'film' && !c.playing && shots && c.t >= shots[shots.length - 1].t1 - 0.01) c.t = 0;
     c.at = performance.now();
     c.playing = !c.playing;
     setPlaying(c.playing);
     engineRef.current?.render(c.t);
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     if (phase !== 'ready') return;

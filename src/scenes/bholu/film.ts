@@ -8,7 +8,8 @@
 //   shot, k the same eased. The act tasks register the real cameras with registerShotCams; until then every
 //   shot has a placeholder framing of the world and cast (PLACEHOLDER below).
 import * as THREE from 'three';
-import { B, DUR, REWIND, SCENES } from './score';
+import { B, DUR, REWIND, SCENES, sceneAt } from './score';
+import type { Who } from './acting/states';
 
 export interface View {
   pos: THREE.Vector3;
@@ -110,6 +111,32 @@ export function shotTime(t: number): number {
 export function dayTimeFor(t: number): number {
   const p = shotTime(t);
   return p < B(3) ? p + B(16) : t;
+}
+
+/**
+ * Who is on stage in each scene (spec §8), read on the picture clock: a performer is drawn only in these scenes.
+ * The fly is the yawn's fly (1, 4) and returns in 12; the ducks and the frog are in the dawn (2), flee the stink
+ * (4) and come back (11). Act tasks may widen a list if their staging needs it.
+ */
+export const ON_STAGE: Readonly<Record<Who, readonly number[]>> = Object.freeze({
+  bholu: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  munni: [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  mithu: [5, 6, 7, 8, 9, 10, 11, 12],
+  fly: [1, 4, 12],
+  duck0: [2, 4, 11],
+  duck1: [2, 4, 11],
+  duck2: [2, 4, 11],
+  frog: [2, 4, 11],
+});
+
+/** The scene the picture shows at film time t (during the rewind: scene 1, backwards). */
+export function pictureScene(t: number): number {
+  return sceneAt(shotTime(t)).id;
+}
+
+/** Is `who` on stage at film time t. Pure. */
+export function onStage(who: Who, t: number): boolean {
+  return ON_STAGE[who].includes(pictureScene(t));
 }
 
 // ============================================================================================ cameras

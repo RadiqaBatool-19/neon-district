@@ -26,3 +26,17 @@ describe('timemap', () => {
     expect(fxTimeFor('stinkCloud', t)).toBe(pictureTime(t));
   });
 });
+
+describe('timemap: one picture clock at the rewind', () => {
+  it('at REWIND.t0 the cast and the effects are already in scene 1, like the camera', async () => {
+    const { B } = await import('../score');
+    const { shotTime } = await import('../film');
+    const t = REWIND.t0;
+    for (const w of ['bholu', 'munni', 'fly'] as const) {
+      expect(poseTimeFor(w, t)).toBeLessThan(B(3));
+      expect(poseTimeFor(w, t)).toBe(shotTime(t));
+    }
+    expect(fxTimeFor('stinkCloud', t)).toBeLessThan(B(3));
+    expect(fxTimeFor('rewindFx', t)).toBe(t);
+  });
+});

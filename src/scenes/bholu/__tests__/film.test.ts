@@ -101,3 +101,20 @@ describe('film: daylight time', () => {
     expect(dayTimeFor(REWIND.t1)).toBe(REWIND.t1);
   });
 });
+
+describe('film: who is on stage', () => {
+  it('is read on the picture clock and follows spec §8', async () => {
+    const { onStage, pictureScene } = await import('../film');
+    expect(pictureScene((REWIND.t0 + REWIND.t1) / 2)).toBe(1);
+    expect(pictureScene(REWIND.t0)).toBe(1);
+    expect(pictureScene(REWIND.t1)).toBe(2);
+    expect(onStage('fly', 2)).toBe(true);
+    expect(onStage('fly', 8)).toBe(true); // the rewind replays scene 1
+    expect(onStage('fly', 30)).toBe(false);
+    expect(onStage('duck0', 30)).toBe(false);
+    expect(onStage('duck0', 45)).toBe(true);
+    expect(onStage('mithu', 30)).toBe(false);
+    expect(onStage('mithu', 60)).toBe(true);
+    expect(onStage('bholu', 100)).toBe(true);
+  });
+});

@@ -20,8 +20,8 @@ import { buildDuck, buildFly, buildFrog } from './characters/critters';
 import type { Character, Vec3 } from './characters/character';
 import type { Speaker } from './lyrics';
 import { buildWorld, dayAt, heightAt, PLACES, WATER_Y, type Day, type World } from './world';
-import { SCENES, sceneAt } from './score';
-import { dayTimeFor, pictureTime, shotTime, SHOTS, view, type CamAnchors } from './film';
+import { SCENES } from './score';
+import { dayTimeFor, onStage, pictureScene, shotTime, SHOTS, view, type CamAnchors } from './film';
 import { poseTimeFor, fxTimeFor } from './acting/timemap';
 import { poseAt, TRACKS, type Who } from './acting/tracks';
 import { attachProps, buildProps, holderAt, propVisibleAt, PROP_IDS, PROP_TIPS, type PropId } from './props';
@@ -157,6 +157,8 @@ type Cast = Record<Who, Character>;
 interface Mode {
   render(t: number): { target: THREE.Vector3; focus: THREE.Vector3; fov: number; shadow: number; range: number; bokeh: number; day: Day | null; scene: number; shot: number };
   speakers: Partial<Record<Speaker, Character>>;
+  /** Every character the mode built (disposed through Character.dispose). */
+  characters: Character[];
   debugCam?(c: Partial<ShowcaseCam> | null): void;
 }
 
@@ -203,12 +205,28 @@ async function filmMode(scene: THREE.Scene, cam: THREE.PerspectiveCamera, world:
     fly: new THREE.Vector3(),
   };
 
-  /** Each prop runs on its holder's clock (the brush always on Bholu's). */
+  /**
+   * Each prop runs on its holder's clock (the brush always on Bholu's). The holder is looked up at the holder's
+   * own pose time (replay-aware): start on the picture clock and follow the holder's clock until it settles
+   * (a fixed number of steps, so it stays pure).
+   */
   const propTime = (id: PropId, t: number) => {
     if (id === 'brush') return poseTimeFor('bholu', t);
-    const h = holderAt(id, pictureTime(t));
-    return h && h.who !== 'world' ? poseTimeFor(h.who, t) : pictureTime(t);
+    const base = shotTime(t);
+    let tt = base;
+    for (let i = 0; i < 3; i++) {
+      const h = holderAt(id, tt);
+      const next = h && h.who !== 'world' ? poseTimeFor(h.who, t) : base;
+      if (next === tt) break;
+      tt = next;
+    }
+    return tt;
   };
+  const frustum = new THREE.Frustum();
+  const projView = new THREE.Matrix4();
+  const sphere = new THREE.Sphere();
+  /** Small critters are also culled against the camera (their skinned meshes never are); radius in metres. */
+  const CULL_R: Partial<Record<Who, number>> = { fly: 0.6, duck0: 1, duck1: 1, duck2: 1, frog: 0.8 };
 
   /** The tip of the tool Mithu is holding (the most recently taken of the datun and his tiny brush), or his beak. */
   const toolTip = (t: number): Vec3 => {
@@ -227,6 +245,7 @@ async function filmMode(scene: THREE.Scene, cam: THREE.PerspectiveCamera, world:
 
   return {
     speakers: { bholu, munni, mithu },
+    characters: Object.values(cast),
     render(t) {
       // 1. the cast, each on its own clock
       const tracked = new Set(TRACKS().map((tr) => tr.who));
@@ -253,7 +272,8 @@ async function filmMode(scene: THREE.Scene, cam: THREE.PerspectiveCamera, world:
       // 4. the world: water on film time, daylight on the scene's moment
       const dt = dayTimeFor(t);
       world.update(t, dt);
-      // 5. the camera
+      // 5. the camera; then only the performers of the picture's scene (and, for critters, in view) are drawn,
+      // set every frame
       bholu.root.getWorldPosition(A.bholu);
       bholu.anchors.headTop.getWorldPosition(A.bholuHead);
       bholu.anchors.mouth.getWorldPosition(A.bholuMouth);
@@ -270,9 +290,27 @@ async function filmMode(scene: THREE.Scene, cam: THREE.PerspectiveCamera, world:
         cam.updateProjectionMatrix();
       }
       cam.updateMatrixWorld();
+      projView.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(projView);
+      for (const who of PERFORMERS) {
+        const r = cast[who].root;
+        let vis = onStage(who, t);
+        const rad = CULL_R[who];
+        if (vis && rad !== undefined) {
+          r.getWorldPosition(sphere.center);
+          sphere.radius = rad;
+          vis = frustum.intersectsSphere(sphere);
+        }
+        r.visible = vis;
+      }
+      // a prop in the hands of an off-stage performer goes with them
+      for (const id of PROP_IDS) {
+        const h = holderAt(id, propTime(id, t));
+        if (h && h.who !== 'world' && !cast[h.who].root.visible) props[id].visible = false;
+      }
       const dist = v.pos.distanceTo(v.focus);
       const shadow = dist < 3 ? 3 : dist < 7 ? 6 : 14;
-      return { target: v.target, focus: v.focus, fov: v.fov, shadow, range: Math.max(0.5, dist * 0.4), bokeh: v.bokeh, day: dayAt(dt), scene: sceneAt(t).id, shot: v.shot };
+      return { target: v.target, focus: v.focus, fov: v.fov, shadow, range: Math.max(0.5, dist * 0.4), bokeh: v.bokeh, day: dayAt(dt), scene: pictureScene(t), shot: v.shot };
     },
   };
 }
@@ -304,6 +342,7 @@ async function showcaseMode(scene: THREE.Scene, cam: THREE.PerspectiveCamera, wo
   let camOverride: Partial<ShowcaseCam> | null = null;
   return {
     speakers: cast,
+    characters: Object.values(cast),
     debugCam: (c) => {
       camOverride = c;
     },
@@ -519,7 +558,7 @@ async function build(R: THREE.WebGLRenderer, scene: THREE.Scene, own: (c: Effect
   }
 
   function dispose() {
-    for (const c of Object.values(mode.speakers)) c?.dispose();
+    for (const c of mode.characters) c.dispose();
     disposeTree(scene);
     scene.environment?.dispose();
     composer.dispose();
