@@ -1,6 +1,6 @@
 // ENGINE: renderer, the film's morning light, the lens (DOF, bloom, AgX, vignette, light grain), and one frame
-// = one pure function of time t. First version: the character showcase (spec §10.1) on a patch of the pond
-// bank. The film's scenes plug into the same renderer, light and lens later.
+// = one pure function of time t. First version: the character showcase (spec §10.1) on the pond bank of the
+// village world (world.ts). The film's scenes plug into the same renderer, light and lens later.
 import * as THREE from 'three';
 import { BlendFunction, BloomEffect, BrightnessContrastEffect, DepthOfFieldEffect, EffectComposer, EffectPass, HueSaturationEffect, NoiseEffect, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
 import { buildBholu } from './characters/bholu';
@@ -8,7 +8,9 @@ import { buildMunni } from './characters/munni';
 import { buildMithu } from './characters/mithu';
 import type { Character } from './characters/character';
 import type { Speaker } from './lyrics';
-import { buildBankPatch, buildPerchRock, buildShowcaseBrush, showcaseFrame, type ShowcaseCam, type Who } from './showcase';
+import { buildWorld } from './world';
+import { SCENES } from './score';
+import { buildPerchRock, buildShowcaseBrush, showcaseFrame, type ShowcaseCam, type Who } from './showcase';
 
 export interface Engine {
   render(t: number): void;
@@ -105,12 +107,13 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(32, 16 / 9, 0.03, 900);
   scene.fog = new THREE.FogExp2(MORNING.fog, MORNING.fogD);
-  const sky = buildSky();
-  scene.add(sky);
 
-  progress(0.04, 'Wetting the pond bank');
+  progress(0.04, 'Filling the johad');
   await tick();
-  scene.add(buildBankPatch());
+  // the village pond world, held at the clear morning the showcase light (MORNING) matches; its sky follows the camera
+  const world = buildWorld();
+  scene.add(world.group);
+  const worldT = SCENES[10].t0;
 
   // Sculpting is a one-time cost (about 2 s for Bholu): it all happens here, never during playback.
   progress(0.1, 'Sculpting Bholu');
@@ -227,7 +230,7 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
       cam.updateProjectionMatrix();
     }
     cam.updateMatrixWorld();
-    sky.position.copy(cam.position);
+    world.update(worldT + t);
 
     // the sun's shadow box follows what we look at; close-ups get a tight one for crisp contact shadows
     if (c.shadow !== lastShadow) {
