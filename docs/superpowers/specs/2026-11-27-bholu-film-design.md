@@ -1,6 +1,6 @@
 # Bholu's Big Stinky Yawn: production blueprint
 
-Date: 2026-11-27 · Status: draft for approval · Route: `/bholu`
+Date: 2026-11-27 · Status: approved (characters approved at the Task 7 gate, 2026-11-29) · Route: `/bholu`
 
 ## 1. Intent
 
