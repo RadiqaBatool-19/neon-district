@@ -5,15 +5,20 @@ import * as THREE from 'three';
 
 export const PAL = {
   // Bholu, the water buffalo
-  bholu: '#4d5666', // slate blue-grey body
-  bholuD: '#3b4250', // shaded underside, hooves
-  bholuMuzzle: '#b89a9e', // lighter pinkish-grey muzzle
-  bholuNostril: '#5a3f45',
-  bholuLip: '#a8898d', // a shade deeper than the muzzle, so the lips grow out of it
-  horn: '#efe2c4', // cream swept-back horns
-  hornBase: '#c8b48c', // horn root, where the cream darkens into the skull
-  hoof: '#2e3038',
-  bholuSock: '#7a8292', // the paler "stockings" water buffalo have on their lower legs
+  bholu: '#262b36', // deep charcoal slate body (a water buffalo, not a grey cow)
+  bholuD: '#222226', // shaded underside: a warm near-black, not navy
+  bholuMuzzle: '#18181b', // the broad, dark, flat nose pad
+  bholuNostril: '#0f0d10',
+  bholuLip: '#4a464b', // a touch paler than the pad, so the mouth line reads
+  bholuChin: '#8d8a85', // the pale chin and lower-lip patch water buffalo have
+  bholuEarIn: '#6d6266', // inside of the ear, a dusky pinkish grey
+  bholuTuft: '#1c1b1f', // the little forelock between the horns
+  bholuBrow: '#0d0c0f', // brows: darker than the dark skin so they still read
+  horn: '#5b5047', // dark grey-brown crescent horns
+  hornBase: '#3d3631', // horn root, darker where it grows from the skull
+  hornTip: '#2c2825', // the worn, darker tips
+  hoof: '#1b1a1d',
+  bholuSock: '#77767a', // the paler "stockings" water buffalo have on their lower legs
   bholuIris: '#4a2e20', // big dark-brown buffalo eyes
   // Munni, the girl
   munniSkin: '#c98b62',
@@ -64,8 +69,8 @@ export const PAL = {
   lip: '#a8606a',
   blush: '#ff7f8a',
   teethClean: '#fbfaf2', // bright white
-  teethDirty: '#b9b04a', // yellow-green
-  teethSpot: '#6e7a2a',
+  teethDirty: '#dccb7c', // a stale yellow
+  teethPlaque: '#8a9a2c', // soft green-yellow plaque at the gumline and between the teeth
   // props and world accents
   brushPink: '#ff6fa8',
   brushBlue: '#3fa0e8',

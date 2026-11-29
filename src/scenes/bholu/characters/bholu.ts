@@ -7,7 +7,7 @@
 // surface nets and every vertex projected onto the exact surface (normals from the field gradient). So each
 // part is one seamless clay form. The body is a single skinned mesh over the spine and leg bones, so the
 // legs bend out of the barrel without seams. Horns are swept tubes with growth ridges. Colours are painted
-// per vertex from PAL (muzzle blend, dark nostrils, paler stockings, gentle mottling). The sculpting kit itself
+// per vertex from PAL (dark nose pad, nostrils, pale chin, forelock, paler stockings, gentle mottling). The sculpting kit itself
 // (fields, surface nets, skin weights) lives in sculpt.ts, shared with the rest of the cast.
 //
 // Local space: origin on the ground under the middle of the body, +Y up, +Z forward (he faces +Z), +X is his
@@ -106,8 +106,8 @@ const REST: Record<string, P3> = {
   hips: [0, 0.72, -0.3],
   spine1: [0, 0.72, -0.02],
   spine2: [0, 0.74, 0.26],
-  neck: [0, 0.86, 0.42],
-  head: [0, 1.0, 0.56],
+  neck: [0, 0.83, 0.45],
+  head: [0, 0.94, 0.62], // carried low and forward, the way a water buffalo holds its head
   tail: [0, 0.87, -0.55],
 };
 for (const l of LEGS) {
@@ -138,7 +138,7 @@ const MOUTH_W = 0.3;
 const MOUTH_Y = -0.125;
 const NOSTRIL_Y = -0.02;
 const JAW_HINGE: P3 = [0, -0.12, 0.1];
-const EAR_POS: P3 = [0.25, 0.17, -0.02];
+const EAR_POS: P3 = [0.28, 0.13, -0.04]; // out to the sides, below the horn roots
 
 // ============================================================================================ colours
 
@@ -148,8 +148,12 @@ const C = {
   sock: new THREE.Color(PAL.bholuSock),
   muzzle: new THREE.Color(PAL.bholuMuzzle),
   nostril: new THREE.Color(PAL.bholuNostril),
+  chin: new THREE.Color(PAL.bholuChin),
+  earIn: new THREE.Color(PAL.bholuEarIn),
+  tuft: new THREE.Color(PAL.bholuTuft),
   horn: new THREE.Color(PAL.horn),
   hornBase: new THREE.Color(PAL.hornBase),
+  hornTip: new THREE.Color(PAL.hornTip),
   hoof: new THREE.Color(PAL.hoof),
 };
 
@@ -160,14 +164,14 @@ const BL = legRest(BACK_X, false);
 
 function bodyField(x: number, y: number, z: number) {
   const ax = Math.abs(x);
-  let d = ell(x, y, z, 0, 0.7, -0.04, 0.38, 0.33, 0.56); // barrel
-  d = smin(d, ell(x, y, z, 0, 0.7, 0.3, 0.34, 0.31, 0.28), 0.08); // chest
-  d = smin(d, ell(x, y, z, 0, 0.84, 0.17, 0.27, 0.21, 0.3), 0.1); // withers
-  d = smin(d, ell(ax, y, z, 0.15, 0.72, -0.4, 0.22, 0.26, 0.25), 0.1); // round haunches
-  d = smin(d, ell(x, y, z, 0, 0.56, 0, 0.33, 0.23, 0.42), 0.1); // pot belly
-  d = smin(d, cap(x, y, z, [0, 0.8, 0.36], [0, 0.98, 0.56], 0.22, 0.19), 0.1); // short thick neck
-  d = smin(d, ell(x, y, z, 0, 0.74, 0.5, 0.15, 0.14, 0.12), 0.08); // throat / dewlap
-  d = smin(d, ell(x, y, z, 0, 0.99, 0.36, 0.2, 0.15, 0.2), 0.1); // a thick nape, filling the notch behind the skull
+  let d = ell(x, y, z, 0, 0.7, -0.04, 0.41, 0.34, 0.57); // a heavy, wide barrel
+  d = smin(d, ell(x, y, z, 0, 0.7, 0.3, 0.37, 0.31, 0.28), 0.08); // chest
+  d = smin(d, ell(x, y, z, 0, 0.84, 0.17, 0.29, 0.21, 0.3), 0.1); // withers
+  d = smin(d, ell(ax, y, z, 0.16, 0.72, -0.4, 0.23, 0.26, 0.25), 0.1); // round haunches
+  d = smin(d, ell(x, y, z, 0, 0.56, 0, 0.35, 0.23, 0.42), 0.1); // pot belly
+  d = smin(d, cap(x, y, z, [0, 0.8, 0.36], [0, 0.92, 0.6], 0.23, 0.2), 0.1); // short thick neck, reaching forward
+  d = smin(d, ell(x, y, z, 0, 0.72, 0.52, 0.15, 0.14, 0.12), 0.08); // throat / dewlap
+  d = smin(d, ell(x, y, z, 0, 0.94, 0.42, 0.21, 0.15, 0.2), 0.1); // a thick nape, filling the notch behind the skull
   // front legs: shoulder, knee, cannon, fetlock, pastern (skipped where they cannot touch the surface)
   if (cap(ax, y, z, FL.upper, FL.hoof, 0.16, 0.16) < d + 0.08) d = frontLeg(d, ax, y, z);
   if (cap(ax, y, z, BL.upper, BL.hoof, 0.22, 0.22) < d + 0.08) d = hindLeg(d, ax, y, z);
@@ -208,8 +212,8 @@ const SKIN_BONES: SkinBone[] = [
   { name: 'hips', a: [0, 0.74, -0.62], b: [0, 0.72, -0.16], r: 0.34 },
   { name: 'spine1', a: [0, 0.72, -0.16], b: [0, 0.73, 0.12], r: 0.36 },
   { name: 'spine2', a: [0, 0.74, 0.12], b: [0, 0.77, 0.42], r: 0.34 },
-  { name: 'neck', a: [0, 0.84, 0.44], b: [0, 0.97, 0.55], r: 0.22 },
-  { name: 'head', a: [0, 1.0, 0.58], b: [0, 1.04, 0.62], r: 0.2 },
+  { name: 'neck', a: [0, 0.82, 0.47], b: [0, 0.91, 0.61], r: 0.22 },
+  { name: 'head', a: [0, 0.94, 0.64], b: [0, 0.98, 0.68], r: 0.2 },
   ...LEGS.flatMap((l) => {
     const n = (p: string) => REST[`leg${l}_${p}`];
     const front = l[0] === 'F';
@@ -232,16 +236,26 @@ const ownSide = (sb: SkinBone, x: number) => !(sb.name.startsWith('leg') && Math
 
 function headBase(x: number, y: number, z: number) {
   const ax = Math.abs(x);
-  let d = ell(x, y, z, 0, 0.13, 0.05, 0.28, 0.25, 0.26); // cranium
-  d = smin(d, ell(x, y, z, 0, 0.29, 0, 0.22, 0.09, 0.15), 0.06); // flat poll the horns grow from
+  let d = ell(x, y, z, 0, 0.13, 0.05, 0.31, 0.25, 0.26); // a broad cranium
+  d = smin(d, ell(x, y, z, 0, 0.19, 0.17, 0.24, 0.15, 0.11), 0.06); // broad, flat forehead
+  d = smin(d, ell(x, y, z, 0, 0.29, 0, 0.27, 0.09, 0.15), 0.06); // wide flat poll the horns grow from
   d = smin(d, ell(ax, y, z, 0.16, -0.02, 0.12, 0.14, 0.15, 0.16), 0.08); // round cheeks
   d = smin(d, cap(x, y, z, [0, 0.14, 0.2], [0, -0.02, 0.34], 0.13, 0.15), 0.06); // nose bridge
-  d = smin(d, ell(x, y, z, 0, -0.09, 0.27, 0.26, 0.16, 0.21), 0.07); // wide muzzle
-  d = smin(d, ell(ax, y, z, 0.085, NOSTRIL_Y, 0.44, 0.058, 0.042, 0.042), 0.025); // nostril rims
+  d = smin(d, muzzleOnly(x, y, z), 0.07); // wide muzzle with a flat nose pad
+  d = smin(d, ell(ax, y, z, NOSTRIL_X, NOSTRIL_Y, 0.425, 0.06, 0.04, 0.042), 0.025); // wide-set nostril rims
   return d;
 }
-const muzzleOnly = (x: number, y: number, z: number) => ell(x, y, z, 0, -0.09, 0.27, 0.26, 0.16, 0.21);
-const nostrilHole = (x: number, y: number, z: number) => ell(Math.abs(x), y, z, 0.088, NOSTRIL_Y - 0.004, 0.475, 0.034, 0.023, 0.042);
+const NOSTRIL_X = 0.112;
+/** The wide muzzle, its front cut into a broad flat nose pad. */
+const muzzleOnly = (x: number, y: number, z: number) => smax(ell(x, y, z, 0, -0.09, 0.27, 0.27, 0.16, 0.21), z - 0.45, 0.04);
+const nostrilHole = (x: number, y: number, z: number) => ell(Math.abs(x), y, z, NOSTRIL_X + 0.003, NOSTRIL_Y - 0.004, 0.46, 0.038, 0.021, 0.042);
+/** The little forelock of hair between the horn roots. */
+const tuftField = (x: number, y: number, z: number) => {
+  let d = ell(x, y, z, 0, 0.355, 0.1, 0.05, 0.04, 0.04);
+  d = smin(d, ell(Math.abs(x), y, z, 0.04, 0.345, 0.115, 0.034, 0.03, 0.03), 0.015);
+  d = smin(d, ell(x, y, z, 0.008, 0.33, 0.14, 0.03, 0.03, 0.026), 0.015);
+  return d;
+};
 
 interface HeadLayout {
   eye: P3; // left eye centre (head-local)
@@ -271,7 +285,7 @@ function headField(L: HeadLayout): Field {
   const [ex, ey, ez] = L.eye;
   return (x, y, z) => {
     const ax = Math.abs(x);
-    let d = headBase(x, y, z);
+    let d = smin(headBase(x, y, z), tuftField(x, y, z) + 0.002 * lump(x * 3, y * 3, z * 3), 0.02);
     // heavy sleepy lids: a soft fold of skin that hangs over the top of each eye
     d = smin(d, ell(ax, y, z, ex, ey + 0.85 * EYE_R, ez + 0.1 * EYE_R, 1.3 * EYE_R, 0.34 * EYE_R, 0.88 * EYE_R), 0.025);
     // sockets the eyeballs sit in
@@ -287,10 +301,11 @@ function headField(L: HeadLayout): Field {
 
 function paintHead(x: number, y: number, z: number, out: THREE.Color) {
   out.copy(C.body);
-  // the lighter, pinkish muzzle blends in where the muzzle form takes over from the skull
-  const m = sm(0.03, -0.035, muzzleOnly(x, y, z) - ell(x, y, z, 0, 0.13, 0.05, 0.28, 0.25, 0.26) + 0.05);
-  out.lerp(C.muzzle, m * sm(0.06, -0.02, y - 0.25 * (z - 0.3)));
+  // the broad dark nose pad on the front of the muzzle, down to the upper lip
+  const pad = sm(0.33, 0.41, z) * sm(-0.14, -0.11, y) * sm(0.08, 0.03, y) * sm(0.24, 0.19, Math.abs(x));
+  out.lerp(C.muzzle, pad);
   out.lerp(C.nostril, sm(0.012, 0.0, nostrilHole(x, y, z)));
+  out.lerp(C.tuft, sm(0.006, -0.002, tuftField(x, y, z)));
   mottled(out, x, y, z, 0.035);
 }
 
@@ -307,8 +322,11 @@ function jawField(x: number, y: number, z: number) {
   return d + 0.002 * lump(X, Y, Z);
 }
 function paintJaw(x: number, y: number, z: number, out: THREE.Color) {
+  const Y = y + JAW_HINGE[1];
   const Z = z + JAW_HINGE[2];
-  out.copy(C.body).lerp(C.muzzle, sm(0.18, 0.3, Z));
+  // a pale chin and lower lip, fading back under the jaw like a chevron
+  const chin = sm(0.24, 0.36, Z - 0.2 * Math.abs(x) - 0.25 * (Y + 0.17));
+  out.copy(C.body).lerp(C.chin, 0.5 * chin);
   mottled(out, x, y, z, 0.035);
 }
 
@@ -326,7 +344,7 @@ function earField(side: 1 | -1): Field {
 }
 function paintEar(side: 1 | -1) {
   return (x: number, y: number, z: number, out: THREE.Color) => {
-    out.copy(C.body).lerp(C.muzzle, 0.85 * sm(0.02, 0.0, ell(x * side, y, z, 0.125, 0, 0.042, 0.1, 0.05, 0.035)));
+    out.copy(C.body).lerp(C.earIn, 0.85 * sm(0.02, 0.0, ell(x * side, y, z, 0.125, 0, 0.042, 0.1, 0.05, 0.035)));
     mottled(out, x, y, z, 0.03);
   };
 }
@@ -368,15 +386,18 @@ function paintHoof(x: number, y: number, z: number, out: THREE.Color) {
 
 // ---- horns: a swept, ridged, slightly flattened tube
 
-/** Left horn (mirror with side −1): out to the side, sweeping back and up, the tip turning in. */
+/**
+ * Left horn (mirror with side −1): a water buffalo's big flattened crescent. From a broad root on top of the
+ * head it sweeps OUT sideways, curves BACK, and lifts a little at the tip; flat top to bottom, ringed.
+ */
 function hornGeo(side: 1 | -1) {
   const ctrl: P3[] = [
-    [0.1 * side, 0.28, 0.03],
-    [0.32 * side, 0.35, 0.04],
-    [0.5 * side, 0.36, -0.1],
-    [0.47 * side, 0.45, -0.3],
+    [0.06 * side, 0.31, 0.03],
+    [0.4 * side, 0.4, 0.06],
+    [0.66 * side, 0.33, -0.16],
+    [0.56 * side, 0.46, -0.4],
   ];
-  const n = 48;
+  const n = 120; // enough rings to carry the growth ridges
   const radial = 18;
   const pts = Array.from({ length: n }, (_, i) => bez(ctrl, i / (n - 1)));
   const pos = new Float32Array(n * radial * 3);
@@ -392,15 +413,17 @@ function hornGeo(side: 1 | -1) {
     T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize();
     N.crossVectors(up, T).normalize();
     B.crossVectors(T, N);
-    // taper to a rounded tip; growth ridges on the older (inner) part of the horn
-    const ridge = 1 - 0.07 * Math.pow(0.5 + 0.5 * Math.cos(s * Math.PI * 2 * 9), 2) * (1 - sm(0.4, 0.75, s));
-    const r = 0.074 * Math.pow(1 - s, 0.7) * Math.sqrt(Math.min(1, (1 - s) / 0.04)) * ridge;
-    c.copy(C.hornBase).lerp(C.horn, sm(0.12, 0.55, s));
+    // a broad root tapering to a rounded tip; ringed growth ridges along most of the horn
+    const ring = Math.pow(0.5 + 0.5 * Math.cos(s * Math.PI * 2 * 15), 3) * (1 - sm(0.62, 0.88, s));
+    const ridge = 1 - 0.085 * ring;
+    const r = 0.092 * Math.pow(1 - s, 0.62) * Math.sqrt(Math.min(1, (1 - s) / 0.04)) * ridge;
+    c.copy(C.hornBase).lerp(C.horn, sm(0.04, 0.35, s)).lerp(C.hornTip, sm(0.72, 0.97, s));
+    c.multiplyScalar(1 - 0.22 * ring); // the grooves between the rings read darker
     for (let j = 0; j < radial; j++) {
       const a = (j / radial) * Math.PI * 2;
       const o = (i * radial + j) * 3;
-      const cx = Math.cos(a) * r * 0.82; // flattened top to bottom
-      const cy = Math.sin(a) * r;
+      const cx = Math.cos(a) * r * 1.12; // wide across …
+      const cy = Math.sin(a) * r * 0.6; // … and flattened top to bottom
       pos[o] = pts[i].x + N.x * cx + B.x * cy;
       pos[o + 1] = pts[i].y + N.y * cx + B.y * cy;
       pos[o + 2] = pts[i].z + N.z * cx + B.z * cy;
@@ -512,7 +535,7 @@ export function buildBholu(): Character {
     const e = new THREE.Bone();
     e.name = side === 1 ? 'earL' : 'earR';
     e.position.set(EAR_POS[0] * side, EAR_POS[1], EAR_POS[2]);
-    e.rotation.set(0.15, -0.35 * side, -0.55 * side); // floppy: out, a little back, drooping
+    e.rotation.set(0.1, -0.18 * side, -0.26 * side); // sticking out sideways under the horns, a little droopy
     head.add(e);
     joints[e.name] = e;
     e.add(meshOf(geoOf(side === 1 ? S.earL : S.earR), skin, 'ear'));
@@ -553,13 +576,13 @@ export function buildBholu(): Character {
   const face = buildFace({
     eyeSpacing: EYE_SPACING,
     eyeSize: EYE_R,
-    browColor: PAL.bholuD,
+    browColor: PAL.bholuBrow,
     mouthWidth: MOUTH_W,
     hasTeeth: true,
     muzzle: 'buffalo',
     irisColor: PAL.bholuIris,
     skinColor: PAL.bholu,
-    mouthSkinColor: PAL.bholuMuzzle, // puffed cheeks are muzzle, not dark beads
+    mouthSkinColor: PAL.bholu, // puffed cheeks are the skin round the mouth
     eyeAspect: [1, 1.05, 0.92],
     eyeTilt: -0.1, // outer corners droop a little: sleepy
     mouthPos: [L.mouth[0], L.mouth[1] - L.eye[1], L.mouth[2] - L.eye[2]],

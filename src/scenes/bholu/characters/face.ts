@@ -6,7 +6,7 @@
 // expected to hold them half-embedded); the mouth group sits at `mouthPos`.
 // set(f) is a pure function of f: every value it writes is computed from f and build-time constants only.
 import * as THREE from 'three';
-import { clamp, lerp, rng } from '../../chaiwala/util';
+import { clamp, lerp, rng, sm } from '../../chaiwala/util';
 import { PAL, clay } from '../look';
 import { NEUTRAL_FACE, type FaceControls, type MouthShape, type Vec3 } from './character';
 
@@ -200,8 +200,11 @@ interface MuzzleDef {
   lipR: number; // lip radius, in half-widths
   wrap: number; // corners curve back by wrap·u²
   openD: number; // lower lip drop at mouthOpen = 1
+  /** Teeth across the front band, the band half-span (in half-widths), tooth height (half-widths), band thickness (in tooth widths). */
   teeth: number;
+  teethSpan: number;
   toothH: number;
+  toothT: number;
   skin: string;
   lip: string;
   /** Lip section [height, depth] and how far the lip normals are bent toward the face (see makeTube). */
@@ -209,8 +212,8 @@ interface MuzzleDef {
   lipSoften: number;
 }
 const MUZZLES: Record<Exclude<Muzzle, 'beak'>, MuzzleDef> = {
-  buffalo: { lipR: 0.075, wrap: 0.35, openD: 0.8, teeth: 6, toothH: 0.26, skin: PAL.bholu, lip: PAL.bholuLip, lipAspect: [1, 0.55], lipSoften: 0.55 },
-  girl: { lipR: 0.055, wrap: 0.25, openD: 0.7, teeth: 6, toothH: 0.2, skin: PAL.munniSkin, lip: '#b5605a', lipAspect: [1, 1], lipSoften: 0 },
+  buffalo: { lipR: 0.075, wrap: 0.35, openD: 0.8, teeth: 5, teethSpan: 0.6, toothH: 0.3, toothT: 0.42, skin: PAL.bholu, lip: PAL.bholuLip, lipAspect: [1, 0.55], lipSoften: 0.55 },
+  girl: { lipR: 0.055, wrap: 0.25, openD: 0.7, teeth: 6, teethSpan: 0.56, toothH: 0.19, toothT: 0.4, skin: PAL.munniSkin, lip: '#b5605a', lipAspect: [1, 1], lipSoften: 0 },
 };
 
 const MOUTH_N = 17;
@@ -403,7 +406,6 @@ export function buildFace(opts: FaceOpts): { group: THREE.Group; set(f: FaceCont
 
   let setMouth: (f: FaceControls, w: number[]) => void;
   const setTeeth: ((f: FaceControls) => void)[] = [];
-  let setMouthTeeth: ((wb: number) => void) | null = null;
 
   if (isBeak) {
     const R0 = opts.mouthWidth / 2;
@@ -506,91 +508,192 @@ export function buildFace(opts: FaceOpts): { group: THREE.Group; set(f: FaceCont
     const _u = new THREE.Vector3();
     const _l = new THREE.Vector3();
 
-    // teeth: front row hangs from the upper lip; back teeth sit near the corners, upper and lower
+    // teeth: cartoon tooth BANDS, not separate beads. The front set is one continuous rounded strip that hangs
+    // from the upper lip along the mouth arc (soft bevelled edges, shallow grooves between the teeth), plus a
+    // matching lower strip that rises from the lower lip only when the mouth opens wide. The back set is four
+    // short strips near the corners, upper and lower. Each strip is clipped column by column to the opening
+    // between the lips, so it never pokes through a closed lip. Dirt is the material colour (dirty → clean)
+    // times a static plaque mask in the vertex colours (gumline, between the teeth, soft patches and streaks)
+    // that fades out as the teeth get clean.
     if (opts.hasTeeth) {
-      const n = def.teeth;
-      const span = 0.62;
-      const pitch = (2 * span * hw) / (n - 1);
-      const tr = pitch * 0.47;
+      const span = def.teethSpan;
+      const pitch = (2 * span * hw) / def.teeth;
       const toothH = def.toothH * hw;
-      const toothGeo = new THREE.CapsuleGeometry(tr, Math.max(1e-4, toothH - 2 * tr), 4, 12);
-      toothGeo.scale(1, 1, 0.45);
-      toothGeo.translate(0, -toothH / 2, 0);
-      const backH = toothH * 0.75;
-      const btr = pitch * 0.55;
-      const backGeoUp = new THREE.CapsuleGeometry(btr, Math.max(1e-4, backH - 2 * btr), 4, 12);
-      backGeoUp.scale(1, 1, 0.6);
-      backGeoUp.translate(0, -backH / 2, 0);
-      const backGeoLo = backGeoUp.clone();
-      backGeoLo.translate(0, backH, 0);
-      const spotGeo = new THREE.SphereGeometry(pitch * 0.12, 8, 6);
-      spotGeo.scale(1, 1, 0.4);
-      const spotMat = clay(PAL.teethSpot, 0.8);
+      const T = pitch * def.toothT; // band thickness (front to back)
+      const RAD = 20;
       const dirty = new THREE.Color(PAL.teethDirty);
       const clean = new THREE.Color(PAL.teethClean);
+      // the plaque multiplier, so dirty × plaqueMul = PAL.teethPlaque
+      const plaque = new THREE.Color(PAL.teethPlaque);
+      const plaqueMul = new THREE.Color(Math.min(1, plaque.r / dirty.r), Math.min(1, plaque.g / dirty.g), Math.min(1, plaque.b / dirty.b));
+      // a rounded-rectangle section: a superellipse, bevelled rather than boxy
+      const sp = (v: number, e: number) => Math.sign(v) * Math.pow(Math.abs(v), e);
+      const SEC = Array.from({ length: RAD }, (_, j) => {
+        const a = (j / RAD) * Math.PI * 2;
+        return { c: Math.cos(a), s: Math.sin(a), sz: sp(Math.cos(a), 0.45), sy: sp(Math.sin(a), 0.4) };
+      });
 
-      const makeSet = (name: string, items: { geo: THREE.BufferGeometry; u: number; top: boolean; h: number; tz: number }[], key: 'teethClean' | 'backTeethClean', seed: number) => {
+      interface Band {
+        mesh: THREE.Mesh;
+        /** Rewrite the strip for the current lip curves and plaque amount (0 clean … 1 fully dirty). */
+        write(dirt: number): void;
+      }
+      /**
+       * One strip from u0 to u1 along the mouth. `top`: hangs from the upper lip (else rises from the lower).
+       * `teeth`: how many teeth the grooves divide it into. `h`: full height. `depth`: how far behind the lip.
+       * `room(i)`: the column's share of the lip gap it may fill.
+       */
+      const makeBand = (
+        mat: THREE.Material,
+        u0: number,
+        u1: number,
+        top: boolean,
+        teeth: number,
+        h: number,
+        depth: number,
+        room: (gap: number) => number,
+        seed: number,
+      ): Band => {
+        const NU = Math.max(9, Math.round(Math.abs(u1 - u0) * 40) + 1);
+        const pos = new Float32Array(NU * RAD * 3);
+        const col = new Float32Array(NU * RAD * 3);
+        const idx: number[] = [];
+        for (let i = 0; i < NU - 1; i++) {
+          for (let j = 0; j < RAD; j++) {
+            const a = i * RAD + j;
+            const b = i * RAD + ((j + 1) % RAD);
+            idx.push(a, a + RAD, b, b, a + RAD, b + RAD);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        const pAttr = new THREE.BufferAttribute(pos, 3);
+        const cAttr = new THREE.BufferAttribute(col, 3);
+        geo.setAttribute('position', pAttr);
+        geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(NU * RAD * 3), 3));
+        geo.setAttribute('color', cAttr);
+        geo.setIndex(idx);
+        const m = mesh(geo, mat, 'teethBand');
+        m.castShadow = false;
+
+        // static per-column values: the groove between teeth, the end taper, and the plaque mask per vertex
+        const rnd = rng(seed);
+        const blobs = Array.from({ length: 3 + Math.round(teeth * 0.6) }, () => ({
+          u: rnd(),
+          v: 0.15 + rnd() * 0.7,
+          ru: 0.04 + rnd() * 0.07,
+          rv: 0.12 + rnd() * 0.2,
+          k: 0.55 + rnd() * 0.45,
+        }));
+        const streakPhase = rnd() * 6.28;
+        const cols = Array.from({ length: NU }, (_, i) => {
+          const s = i / (NU - 1);
+          const ut = s * teeth;
+          const dd = Math.abs(ut - Math.round(ut)); // distance to the nearest tooth boundary, in teeth
+          const inside = Math.round(ut) > 0 && Math.round(ut) < teeth; // the strip's own ends are not grooves
+          const groove = inside ? Math.exp(-Math.pow(dd / 0.08, 2)) : 0;
+          const end = Math.sqrt(Math.min(1, Math.min(s, 1 - s) / 0.05)); // closes each end smoothly
+          const arc = 0.78 + 0.22 * Math.pow(Math.sin(Math.PI * s), 0.6); // shorter teeth toward the corners
+          return { u: lerp(u0, u1, s), s, groove, end, arc };
+        });
+        const mask = new Float32Array(NU * RAD);
+        for (let i = 0; i < NU; i++) {
+          const { s, groove } = cols[i];
+          for (let j = 0; j < RAD; j++) {
+            const v = top ? (1 - SEC[j].sy) / 2 : (1 + SEC[j].sy) / 2; // 0 at the gum … 1 at the biting edge
+            const gum = 1 - sm(0.05, 0.42, v);
+            let blob = 0;
+            for (const b of blobs) blob = Math.max(blob, b.k * Math.exp(-Math.pow((s - b.u) / b.ru, 2) - Math.pow((v - b.v) / b.rv, 2)));
+            const streak = 0.45 * Math.pow(0.5 + 0.5 * Math.sin(s * teeth * 4.7 + streakPhase + 2.2 * Math.sin(v * 3.1)), 8) * (1 - sm(0.3, 0.9, v));
+            mask[i * RAD + j] = clamp(Math.max(0.95 * gum, 0.85 * groove * (1 - 0.4 * v), blob, streak));
+          }
+        }
+
+        const P = new THREE.Vector3();
+        const Q = new THREE.Vector3();
+        const tmp = new THREE.Vector3();
+        const write = (dirt: number) => {
+          let tallest = 0;
+          for (let i = 0; i < NU; i++) {
+            const { u, groove, end, arc } = cols[i];
+            sample(UP, u, _u);
+            sample(LO, u, _l);
+            const hc = Math.min(h * arc, room(_u.y - _l.y - R * 0.6)) * end;
+            tallest = Math.max(tallest, hc);
+            // the outward direction of the mouth arc at this column (in XZ), so the strip wraps with the corners
+            const du = 0.02;
+            sample(top ? UP : LO, clamp(u + du, -1, 1), P);
+            sample(top ? UP : LO, clamp(u - du, -1, 1), Q);
+            tmp.subVectors(P, Q);
+            let nx = -tmp.z;
+            let nz = tmp.x;
+            const nl = Math.hypot(nx, nz) || 1;
+            nx /= nl;
+            nz /= nl;
+            const base = top ? _u : _l;
+            const cy = top ? base.y - hc / 2 : base.y + hc / 2;
+            const cx = base.x - nx * depth;
+            const cz = base.z - nz * depth;
+            const th = T * end;
+            for (let j = 0; j < RAD; j++) {
+              const { c, s: sn, sz, sy } = SEC[j];
+              const front = Math.pow(Math.max(0, c), 1.5);
+              const off = (sz * th) / 2 - groove * front * th * 0.16; // a soft groove between the teeth on the front face
+              // a little scallop on the biting edge where two teeth meet
+              const edge = top ? Math.max(0, -sn) : Math.max(0, sn);
+              const y = cy + (sy * hc) / 2 + (top ? 1 : -1) * groove * edge * hc * 0.06;
+              const o = (i * RAD + j) * 3;
+              pos[o] = cx + nx * off;
+              pos[o + 1] = y;
+              pos[o + 2] = cz + nz * off;
+              const k = mask[i * RAD + j] * dirt;
+              col[o] = lerp(1, plaqueMul.r, k);
+              col[o + 1] = lerp(1, plaqueMul.g, k);
+              col[o + 2] = lerp(1, plaqueMul.b, k);
+            }
+          }
+          m.visible = tallest > h * 0.04;
+          pAttr.needsUpdate = true;
+          cAttr.needsUpdate = true;
+          geo.computeVertexNormals();
+          geo.computeBoundingSphere();
+        };
+        return { mesh: m, write };
+      };
+
+      const makeSet = (name: string, key: 'teethClean' | 'backTeethClean', bands: ((mat: THREE.Material) => Band)[]) => {
         const g = new THREE.Group();
         g.name = name;
         mouth.add(g);
-        const mat = new THREE.MeshPhysicalMaterial({ color: PAL.teethClean, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2 });
-        const rnd = rng(seed);
-        const spots: THREE.Mesh[] = [];
-        const teeth = items.map((it) => {
-          const t = mesh(it.geo, mat, 'tooth');
-          t.castShadow = false;
-          g.add(t);
-          const count = 1 + Math.floor(rnd() * 2);
-          for (let k = 0; k < count; k++) {
-            const s = mesh(spotGeo, spotMat, 'spot');
-            s.castShadow = false;
-            const sy = it.top ? -it.h * (0.35 + rnd() * 0.4) : it.h * (0.25 + rnd() * 0.4);
-            s.position.set((rnd() - 0.5) * pitch * 0.5, sy, it.tz);
-            t.add(s);
-            spots.push(s);
-          }
-          return { t, it };
-        });
+        const mat = new THREE.MeshPhysicalMaterial({ color: PAL.teethClean, vertexColors: true, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 });
+        const list = bands.map((b) => b(mat));
+        for (const b of list) g.add(b.mesh);
         setTeeth.push((f) => {
           const k = clamp(f[key]);
           mat.color.lerpColors(dirty, clean, k);
-          for (const s of spots) {
-            s.visible = k < 0.99;
-            s.scale.setScalar(Math.max(1e-3, 1 - k));
-          }
+          mat.roughness = lerp(0.55, 0.26, k);
+          mat.clearcoat = lerp(0.15, 1, k);
+          mat.clearcoatRoughness = lerp(0.4, 0.08, k);
+          for (const b of list) b.write(1 - k); // after setMouth, so the lips are already in place
         });
-        return (wb: number) => {
-          for (const { t, it } of teeth) {
-            sample(UP, it.u, _u);
-            sample(LO, it.u, _l);
-            const gap = Math.max(0, _u.y - _l.y - R * 0.6);
-            const sy = clamp(gap / (it.top ? it.h : it.h * 2));
-            t.visible = sy > 0.01;
-            if (it.top) t.position.set(_u.x, _u.y, _u.z - R * 0.3);
-            else t.position.set(_l.x, _l.y, _l.z - R * 0.45);
-            t.scale.set(clamp(wb, 0.3, 1.2), Math.max(1e-3, sy), 1);
-          }
-        };
       };
-      const front = makeSet(
-        'teethFront',
-        Array.from({ length: n }, (_, i) => ({ geo: toothGeo, u: -span + (2 * span * i) / (n - 1), top: true, h: toothH, tz: tr * 0.45 })),
-        'teethClean',
-        7,
-      );
-      const back = makeSet(
-        'teethBack',
-        [-0.8, 0.8].flatMap((u) => [
-          { geo: backGeoUp, u, top: true, h: backH, tz: btr * 0.6 },
-          { geo: backGeoLo, u, top: false, h: backH, tz: btr * 0.6 },
-        ]),
-        'backTeethClean',
-        13,
-      );
-      setMouthTeeth = (wb: number) => {
-        front(wb);
-        back(wb);
-      };
+      const lowH = toothH * 0.8;
+      makeSet('teethFront', 'teethClean', [
+        (mat) => makeBand(mat, -span, span, true, def.teeth, toothH, R * 0.3 + T * 0.1, (gap) => Math.max(0, gap), 7),
+        // the lower strip rises only once the opening is taller than the upper teeth
+        (mat) => makeBand(mat, -span * 0.85, span * 0.85, false, Math.max(3, def.teeth - 1), lowH, R * 0.45 + T * 0.2, (gap) => Math.max(0, gap - toothH * 1.5), 11),
+      ]);
+      const backH = toothH * 0.7;
+      const backBands: ((mat: THREE.Material) => Band)[] = [];
+      for (const [a, b] of [
+        [-0.93, -0.68],
+        [0.68, 0.93],
+      ]) {
+        backBands.push(
+          (mat) => makeBand(mat, a, b, true, 2, backH, R * 0.7 + T * 0.4, (gap) => Math.max(0, gap * 0.5), Math.round(13 + a * 10)),
+          (mat) => makeBand(mat, a, b, false, 2, backH, R * 0.7 + T * 0.4, (gap) => Math.max(0, gap * 0.5), Math.round(17 + b * 10)),
+        );
+      }
+      makeSet('teethBack', 'backTeethClean', backBands);
     }
 
     for (const side of [1, -1]) {
@@ -638,7 +741,6 @@ export function buildFace(opts: FaceOpts): { group: THREE.Group; set(f: FaceCont
       tongue.scale.set(hw * 0.42 * clamp(wb, 0.3, 1), Math.max(1e-3, hw * 0.16 * k), hw * 0.3);
       const mid = LO[(MOUTH_N - 1) / 2];
       tongue.position.set(0, mid.y + hw * 0.1 * k, mid.z - R * 0.5);
-      setMouthTeeth?.(wb);
 
       const puff = clamp(f.cheekPuff);
       for (const c of cheeks) {
