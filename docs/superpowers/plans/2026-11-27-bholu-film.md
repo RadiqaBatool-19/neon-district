@@ -327,7 +327,8 @@ Follow spec §6:
   - `interface Track { who: Who; state: string; t0: number; t1: number; p?: Record<string, number> }`
   - `registerTracks(list: Track[])` (the act files call it). `TRACKS(): readonly Track[]`.
   - `poseAt(who: Who, t: number): Pose`: the active track's state, with a 0.3 s `blendPose` crossfade into each track from the previous one. Outside all tracks, the character holds the last pose. Before its first track, it holds the first track's pose at local 0.
-  - `type PropId = 'brush'|'miniBrush'|'paste'|'datun'|'mirror'|'lota'|'cup'|'feather'`
+  - `type PropId = 'brush'|'miniBrush'|'paste'|'tube'|'datun'|'mirror'|'lota'|'cup'|'feather'`
+  - (Added in Task 8's fix round.) Teeth come from a pure curve, not from tracks: `interface TeethKey { t; front; back }`, `registerTeeth(keys)`, `teethAt(t)`, overlaid by `poseAt('bholu')`. They are dirty (0,0) when there are no keys. The act files register teeth keys. The paste rides the tube nozzle until it is handed to the brush.
   - `interface Hold { prop: PropId; who: Who | 'world'; anchor: string; t: number }`
   - `registerHolds(list: Hold[])`, `holderAt(prop, t): Hold | null`
   - `buildProps(): Record<PropId, THREE.Object3D>`

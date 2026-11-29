@@ -18,7 +18,7 @@ Last updated: 2026-11-28 · Branch: `feat/bholu-film` (local only, not pushed)
 | 6 | Munni, Mithu, fly, ducks, frog (and move the sculpt kit to `characters/sculpt.ts`) | ✅ Done, review approved | `88f0ecb`, `9511b8f` |
 | 7 | **Character showcase: STOP for the user's approval** | ✅ **Approved by the user on 2026-11-29**, after two polish rounds (round 2: Bholu redesigned as a water buffalo, plus continuous tooth bands). The screenshots in `docs/superpowers/showcase/` predate the polish. The user authorised fixing visual issues found along the way. | `5df2058`, `352fd8a`, `96e7a20` |
 | 8 | Acting system and props | 🔄 In progress | |
-| 9 | Village pond world and morning sky | ⏳ | |
+| 9 | Village pond world and morning sky | 🔄 In progress | |
 | 10 | Effects | ⏳ | |
 | 11 | Film camera, time mapping, rewind, full engine | ⏳ | |
 | 12 | Act 1: scenes 1–4 | ⏳ | |
