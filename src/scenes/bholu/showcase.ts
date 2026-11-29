@@ -3,12 +3,12 @@
 // turntable camera. Everything here is a pure function of the showcase time `t`.
 //
 // This module holds showcase-only pieces that the film proper replaces later: a stand-in toothbrush (the
-// real one comes with props.ts) and a temporary in-place walk loop for Bholu (`showcaseWalkPose`; the real
-// `walk` state comes with acting/states.ts in Task 8).
+// real one comes with props.ts). Bholu's walk is the film's own `walk` state (acting/states.ts).
 import * as THREE from 'three';
 import { clamp, rng, sm } from '../chaiwala/util';
 import { PAL, clay } from './look';
 import { SIT_POSE } from './characters/bholu';
+import { STATES } from './acting/states';
 import { blendPose, type FaceControls, type Pose, type Vec3 } from './characters/character';
 import { cap, ell, geoOf, lump, meshOf, mottled, sculpt, smin } from './characters/sculpt';
 
@@ -142,39 +142,8 @@ export const BHOLU_EXPR: Record<string, Pose> = {
   ),
 };
 
-/**
- * TEMPORARY, showcase only: an in-place four-legged wobbly walk loop (the real `walk` state comes in
- * Task 8). Diagonal pairs move together; the body bobs twice a stride and rolls from side to side.
- */
-export function showcaseWalkPose(t: number): Pose {
-  const T = 1.1; // seconds per stride
-  const ph = (t / T) * Math.PI * 2;
-  const joints: Record<string, Vec3> = {};
-  const legs: [string, number, boolean][] = [
-    ['FL', 0, true],
-    ['BR', 0.15, false],
-    ['FR', Math.PI, true],
-    ['BL', Math.PI + 0.15, false],
-  ];
-  for (const [l, off, front] of legs) {
-    const a = ph + off;
-    const lift = Math.pow(Math.max(0, Math.cos(a)), 1.5); // swinging forward = lifted
-    joints[`leg${l}_upper`] = [-0.34 * Math.sin(a) + (front ? 0 : -0.1 * lift), 0, 0];
-    joints[`leg${l}_lower`] = [front ? 0.75 * lift : 0.45 * lift, 0, 0];
-    joints[`leg${l}_fetlock`] = [(front ? 0.45 : 0.4) * lift, 0, 0];
-    joints[`leg${l}_hoof`] = [0.25 * lift, 0, 0];
-  }
-  joints.hips = [0.03 * Math.cos(2 * ph), 0, 0.07 * Math.sin(ph)];
-  joints.spine2 = [0, 0.04 * Math.sin(ph), -0.06 * Math.sin(ph)];
-  joints.neck = [0.05 * Math.cos(2 * ph + 0.5), -0.05 * Math.sin(ph), 0];
-  joints.head = [0.06 * Math.cos(2 * ph + 1.0), 0, 0.09 * Math.sin(ph + 0.6)];
-  joints.tail = [0.2, 0.35 * Math.sin(ph * 2), 0];
-  return {
-    root: { pos: [0, 0.018 * Math.cos(2 * ph), 0], rotY: 0.05 * Math.sin(ph) },
-    joints,
-    face: { mouth: { smile: 0.55 }, eyeOpenL: 0.85, eyeOpenR: 0.85, browUp: 0.25, lookY: 0.05, squash: 0.08 * Math.cos(2 * ph) },
-  };
-}
+/** Bholu's real walk state (acting/states.ts), in place. */
+const walkPose = (t: number): Pose => STATES.bholu.walk(t, 1e9, {});
 
 /** Sitting, the toothbrush up in the right hoof (his right is −X). */
 const SIT_HOLD: Pose = (() => {
@@ -301,10 +270,10 @@ function frameOf(i: number, u: number, t: number): Omit<ShowcaseFrame, 'slot' | 
       return { ...none, poses: { bholu: withBreath(P({ head: [0.12 * droop, 0, 0.08 * droop] }, { eyeOpenL: open, eyeOpenR: open * (1 + 0.06 * droop), browUp: -0.5 * droop, browL: 0.3 * droop, browR: 0.3 * droop, mouth: { smile: 0.3 * droop } }), t) }, cam: BHOLU_FACE_CAM(0.12, { dist: 1.7 }) };
     }
     case 'walk':
-      return { ...none, poses: { bholu: showcaseWalkPose(t) }, cam: { target: [0, 0.62, 0.1], az: 1.05 + 0.2 * sm(0, 4, u), el: 0.12, dist: 3.9, fov: 32, shadow: 2.2, range: 1.6, bokeh: 1.4 } };
+      return { ...none, poses: { bholu: walkPose(t) }, cam: { target: [0, 0.62, 0.1], az: 1.05 + 0.2 * sm(0, 4, u), el: 0.12, dist: 3.9, fov: 32, shadow: 2.2, range: 1.6, bokeh: 1.4 } };
     case 'walk-to-sit': {
       const k = sm(0.6, 1.8, u);
-      const pose = blendPose(showcaseWalkPose(t), withBreath({ ...SIT_POSE, face: { mouth: { smile: 0.6 }, browUp: 0.2 } }, t), k);
+      const pose = blendPose(walkPose(t), withBreath({ ...SIT_POSE, face: { mouth: { smile: 0.6 }, browUp: 0.2 } }, t), k);
       return { ...none, poses: { bholu: pose }, cam: { target: [0, 0.62 + 0.2 * k, 0.1], az: 1.25 - 0.6 * sm(0.6, 3, u), el: 0.12, dist: 3.9 + 0.5 * k, fov: 32, shadow: 2.2, range: 1.6, bokeh: 1.4 } };
     }
     case 'brush-hold':

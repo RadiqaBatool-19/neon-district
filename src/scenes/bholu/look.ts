@@ -77,7 +77,12 @@ export const PAL = {
   paste: '#ffffff',
   pasteStripe: '#3ec0c8',
   neem: '#7a5a34',
-  lota: '#c9893a',
+  neemFray: '#d8c49a', // the chewed, frayed end of the datun
+  lota: '#c4cad0', // Munni's steel lota (spec: clean water from a steel lota)
+  steel: '#c9ced4', // the small steel cup
+  steelD: '#7f8891', // inside the cup and the lota's neck
+  feather: '#f6f1e6', // Mithu's tickling feather
+  featherTip: '#e2683c',
   pond: '#5aa8a0',
   lily: '#4f9e48',
   lotus: '#f4a7c3',
