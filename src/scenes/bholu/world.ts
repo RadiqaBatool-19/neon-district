@@ -1094,7 +1094,8 @@ export interface World {
   group: THREE.Group;
   skyU: SkyUniforms;
   water: { u: { time: { value: number } } };
-  update(t: number): void;
+  /** Set what moves for film time t. `light` is the time whose daylight (sky, mist) to show; default t. */
+  update(t: number, light?: number): void;
 }
 
 /** Build the whole set once. Static parts are merged or instanced; update(t) sets what moves from t. */
@@ -1128,12 +1129,12 @@ export function buildWorld(): World {
   const rooster = buildRooster();
   group.add(rooster.group);
 
-  function update(t: number) {
+  function update(t: number, light = t) {
     time.value = t;
-    const d = dayAt(t);
+    const d = dayAt(light);
     skyU.zen.value.copy(d.zen);
     skyU.hor.value.copy(d.hor);
-    skyU.glow.value.copy(DAWN.glow).lerp(DAY.glow, sm(0, 0.75, morning(t)));
+    skyU.glow.value.copy(DAWN.glow).lerp(DAY.glow, sm(0, 0.75, morning(light)));
     skyU.sunDir.value.copy(d.sunDir);
     skyU.mist.value = d.mist;
 

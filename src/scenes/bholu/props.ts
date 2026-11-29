@@ -52,6 +52,13 @@ const BRUSH_HEAD_Z = 0.29; // centre of the head
 const BRISTLE_TOP_Y = 0.048;
 const MINI = 0.32; // Mithu's tiny brush, as a fraction of Bholu's
 
+/** Each tool's working end in its prop frame (the brush heads' bristle tops, the datun's chewed end): the FX tool tip. */
+export const PROP_TIPS: Readonly<Record<'brush' | 'miniBrush' | 'datun', Readonly<Vec3>>> = Object.freeze({
+  brush: Object.freeze([0, BRISTLE_TOP_Y, BRUSH_HEAD_Z] as Vec3),
+  miniBrush: Object.freeze([0, BRISTLE_TOP_Y * MINI, BRUSH_HEAD_Z * MINI] as Vec3),
+  datun: Object.freeze([0, 0.004, 0.19] as Vec3),
+});
+
 /** The dot on the bristles, in the brush's frame. */
 const PASTE_ON_BRUSH = new THREE.Matrix4().makeTranslation(0, BRISTLE_TOP_Y + PASTE_DOT_RADIUS * 0.6, BRUSH_HEAD_Z + 0.002);
 /** The tip of the tube's nozzle, in the tube's frame. */

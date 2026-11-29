@@ -1,16 +1,32 @@
-// ENGINE: renderer, the film's morning light, the lens (DOF, bloom, AgX, vignette, light grain), and one frame
-// = one pure function of time t. First version: the character showcase (spec §10.1) on the pond bank of the
-// village world (world.ts). The film's scenes plug into the same renderer, light and lens later.
+// ENGINE: renderer, the film's light, the lens (DOF, bloom, AgX, vignette, light grain), and one frame = one pure
+// function of film time t.
+//
+// Two modes share the renderer, light and lens:
+// - film (default): the village world, the whole cast, the props and the FX, posed from the acting tracks through
+//   the time map (acting/timemap.ts), the daylight of dayAt, and the shot cameras of film.ts. A frame is
+//     poseAt(who, poseTimeFor(who, t)) for every performer → attachProps (each prop on its holder's clock)
+//     → fx.update(t, anchors, fxTimeFor) → world.update(t, dayTimeFor(t)) → view(shotTime(t)) → composer.
+// - showcase (dev only): the character showcase (spec §10.1). showcase.ts is imported dynamically, so the film
+//   bundle never carries it.
+//
+// Purity: nothing here remembers the last frame. The shadow box size is an idempotent cache; the grain's time
+// is set from t (the composer's own clock is never advanced).
 import * as THREE from 'three';
-import { BlendFunction, BloomEffect, BrightnessContrastEffect, DepthOfFieldEffect, EffectComposer, EffectPass, HueSaturationEffect, NoiseEffect, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
+import { BlendFunction, BloomEffect, BrightnessContrastEffect, DepthOfFieldEffect, EffectComposer, EffectPass, HueSaturationEffect, NoiseEffect, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect, type EffectMaterial } from 'postprocessing';
 import { buildBholu } from './characters/bholu';
 import { buildMunni } from './characters/munni';
 import { buildMithu } from './characters/mithu';
-import type { Character } from './characters/character';
+import { buildDuck, buildFly, buildFrog } from './characters/critters';
+import type { Character, Vec3 } from './characters/character';
 import type { Speaker } from './lyrics';
-import { buildWorld } from './world';
-import { SCENES } from './score';
-import { buildPerchRock, buildShowcaseBrush, showcaseFrame, type ShowcaseCam, type Who } from './showcase';
+import { buildWorld, dayAt, heightAt, PLACES, WATER_Y, type Day, type World } from './world';
+import { SCENES, sceneAt } from './score';
+import { dayTimeFor, pictureTime, shotTime, SHOTS, view, type CamAnchors } from './film';
+import { poseTimeFor, fxTimeFor } from './acting/timemap';
+import { poseAt, TRACKS, type Who } from './acting/tracks';
+import { attachProps, buildProps, holderAt, propVisibleAt, PROP_IDS, PROP_TIPS, type PropId } from './props';
+import { buildFX, type FX, type FxAnchors } from './fx';
+import type { ShowcaseCam, Who as ShowWho } from './showcase';
 
 export interface Engine {
   render(t: number): void;
@@ -23,20 +39,27 @@ export interface Engine {
 
 /** Dev-only extras (not part of the film's Engine contract). */
 export interface EngineDebug {
-  /** Override parts of the showcase camera for inspection (null restores it). */
+  /** Showcase only: override parts of the showcase camera for inspection (null restores it). */
   cam(c: Partial<ShowcaseCam> | null): void;
+  /** Render t and read an n×n RGBA block from the centre of the drawing buffer. */
+  centrePixels(t: number, n?: number): Uint8Array;
 }
 
 export interface EngineOpts {
-  /** Render the character showcase (the only mode in this first version). */
+  /** Render the character showcase instead of the film (dev only). */
   showcase?: boolean;
+}
+
+/** The renderer's pixel ratio rule (the page's stills use the same one). */
+export function pixelRatio(): number {
+  return Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 1.5);
 }
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /**
- * The film's morning: a warm, fairly low sun as the key (from the front-left of a character facing the
- * lens), a cool sky fill and a warm ground bounce. Shared by the showcase and the film.
+ * The film's clear morning: a warm, fairly low sun as the key (from the front-left of a character facing the
+ * lens), a cool sky fill and a warm ground bounce. The showcase holds it; the film runs dayAt(t), which reaches it.
  */
 export const MORNING = {
   sunDir: new THREE.Vector3(-0.55, 0.62, 0.56).normalize(),
@@ -94,28 +117,170 @@ function buildSky(zenK = 1) {
   return sky;
 }
 
-export async function createEngine(canvas: HTMLCanvasElement, progress: (k: number, label: string) => void, opts: EngineOpts = { showcase: true }): Promise<Engine & { debug: EngineDebug }> {
-  void opts; // the showcase is the only mode so far
-  const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: true, preserveDrawingBuffer: false });
-  R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-  R.shadowMap.enabled = true;
-  R.shadowMap.type = THREE.PCFSoftShadowMap;
-  R.toneMapping = THREE.NoToneMapping;
-  R.outputColorSpace = THREE.SRGBColorSpace;
-  R.info.autoReset = false;
+/** Free everything under `root`: geometries, materials and their textures, skeletons, instanced meshes. */
+function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry) m.geometry.dispose();
+    const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+    for (const mat of mats) {
+      for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
+      mat.dispose();
+    }
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) (o as THREE.SkinnedMesh).skeleton?.dispose();
+    if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+  });
+}
 
-  const scene = new THREE.Scene();
-  const cam = new THREE.PerspectiveCamera(32, 16 / 9, 0.03, 900);
-  scene.fog = new THREE.FogExp2(MORNING.fog, MORNING.fogD);
+// ============================================================================================ the film's cast
 
-  progress(0.04, 'Filling the johad');
-  await tick();
-  // the village pond world, held at the clear morning the showcase light (MORNING) matches; its sky follows the camera
-  const world = buildWorld();
-  scene.add(world.group);
-  const worldT = SCENES[10].t0;
+const PERFORMERS: readonly Who[] = ['bholu', 'munni', 'mithu', 'fly', 'duck0', 'duck1', 'duck2', 'frog'];
 
+const ground = (x: number, z: number): Vec3 => [x, heightAt(x, z), z];
+/**
+ * PLACEHOLDER marks (until the act tasks register tracks): where a performer with no tracks at all stands, so
+ * the world and cast frame readably. A performer with any track is placed by its tracks alone.
+ */
+const HOME: Record<Who, { pos: Vec3; rotY: number }> = {
+  bholu: { pos: [PLACES.bankMud.x, PLACES.bankMud.y, PLACES.bankMud.z], rotY: 0.15 },
+  munni: { pos: ground(-1.2, -1.7), rotY: 0.55 },
+  mithu: { pos: ground(1.9, -1.6), rotY: -0.5 },
+  fly: { pos: [PLACES.lilyFly.x, PLACES.lilyFly.y + 0.45, PLACES.lilyFly.z], rotY: 0.4 },
+  duck0: { pos: [-1.2, WATER_Y, -6.6], rotY: 0.6 },
+  duck1: { pos: [-0.3, WATER_Y, -7.3], rotY: 0.9 },
+  duck2: { pos: [0.9, WATER_Y, -6.9], rotY: -0.4 },
+  frog: { pos: [PLACES.lilyFrog.x, PLACES.lilyFrog.y, PLACES.lilyFrog.z], rotY: 0.3 },
+};
+
+type Cast = Record<Who, Character>;
+
+interface Mode {
+  render(t: number): { target: THREE.Vector3; focus: THREE.Vector3; fov: number; shadow: number; range: number; bokeh: number; day: Day | null; scene: number; shot: number };
+  speakers: Partial<Record<Speaker, Character>>;
+  debugCam?(c: Partial<ShowcaseCam> | null): void;
+}
+
+const _v = new THREE.Vector3();
+const tuple = (o: THREE.Object3D): Vec3 => {
+  o.getWorldPosition(_v);
+  return [_v.x, _v.y, _v.z];
+};
+const tipOf = (o: THREE.Object3D, local: Readonly<Vec3>): Vec3 => {
+  _v.set(local[0], local[1], local[2]).applyMatrix4(o.matrixWorld);
+  return [_v.x, _v.y, _v.z];
+};
+
+async function filmMode(scene: THREE.Scene, cam: THREE.PerspectiveCamera, world: World, progress: (k: number, label: string) => void): Promise<Mode> {
   // Sculpting is a one-time cost (about 2 s for Bholu): it all happens here, never during playback.
+  progress(0.1, 'Sculpting Bholu');
+  await tick();
+  const add = <C extends Character>(c: C) => (scene.add(c.root), c);
+  const bholu = add(buildBholu());
+  progress(0.45, 'Plaiting Munni’s braids');
+  await tick();
+  const munni = add(buildMunni());
+  progress(0.6, 'Polishing Mithu’s mirror');
+  await tick();
+  const mithu = add(buildMithu());
+  progress(0.7, 'Waking the pond');
+  await tick();
+  const cast: Cast = { bholu, munni, mithu, fly: add(buildFly()), duck0: add(buildDuck(0)), duck1: add(buildDuck(1)), duck2: add(buildDuck(2)), frog: add(buildFrog()) };
+  progress(0.8, 'Finding a toothbrush');
+  await tick();
+  const props = buildProps();
+  for (const o of Object.values(props)) scene.add(o);
+  const fx: FX = buildFX();
+  scene.add(fx.group);
+
+  const A: CamAnchors = {
+    bholu: new THREE.Vector3(),
+    bholuHead: new THREE.Vector3(),
+    bholuMouth: new THREE.Vector3(),
+    munni: new THREE.Vector3(),
+    munniHead: new THREE.Vector3(),
+    mithu: new THREE.Vector3(),
+    mithuHead: new THREE.Vector3(),
+    fly: new THREE.Vector3(),
+  };
+
+  /** Each prop runs on its holder's clock (the brush always on Bholu's). */
+  const propTime = (id: PropId, t: number) => {
+    if (id === 'brush') return poseTimeFor('bholu', t);
+    const h = holderAt(id, pictureTime(t));
+    return h && h.who !== 'world' ? poseTimeFor(h.who, t) : pictureTime(t);
+  };
+
+  /** The tip of the tool Mithu is holding (the most recently taken of the datun and his tiny brush), or his beak. */
+  const toolTip = (t: number): Vec3 => {
+    const tm = poseTimeFor('mithu', t);
+    let best: PropId | null = null;
+    let since = -Infinity;
+    for (const id of ['datun', 'miniBrush'] as const) {
+      const h = holderAt(id, tm);
+      if (h && h.who === 'mithu' && propVisibleAt(id, tm) && h.t > since) {
+        best = id;
+        since = h.t;
+      }
+    }
+    return best ? tipOf(props[best], PROP_TIPS[best as 'datun' | 'miniBrush']) : tuple(mithu.anchors.beak);
+  };
+
+  return {
+    speakers: { bholu, munni, mithu },
+    render(t) {
+      // 1. the cast, each on its own clock
+      const tracked = new Set(TRACKS().map((tr) => tr.who));
+      for (const who of PERFORMERS) {
+        const p = poseAt(who, poseTimeFor(who, t));
+        if (!tracked.has(who)) p.root = { pos: [...HOME[who].pos], rotY: HOME[who].rotY };
+        cast[who].apply(p);
+      }
+      scene.updateMatrixWorld();
+      // 2. the props, on their holders
+      for (const id of PROP_IDS) attachProps({ [id]: props[id] }, cast, propTime(id, t));
+      // 3. the effects
+      const mouth = tuple(bholu.anchors.mouth);
+      const a: FxAnchors = {
+        bholuMouth: mouth,
+        bholuNose: tuple(bholu.anchors.noseTip),
+        flyPos: tuple(cast.fly.anchors.body),
+        brushHead: props.brush.visible ? tipOf(props.brush, PROP_TIPS.brush) : tuple(bholu.anchors.hoofGripR),
+        spitFrom: [...mouth],
+        munniPos: tuple(munni.anchors.mouth),
+        toolTip: toolTip(t),
+      };
+      fx.update(t, a, fxTimeFor);
+      // 4. the world: water on film time, daylight on the scene's moment
+      const dt = dayTimeFor(t);
+      world.update(t, dt);
+      // 5. the camera
+      bholu.root.getWorldPosition(A.bholu);
+      bholu.anchors.headTop.getWorldPosition(A.bholuHead);
+      bholu.anchors.mouth.getWorldPosition(A.bholuMouth);
+      munni.root.getWorldPosition(A.munni);
+      munni.anchors.headTop.getWorldPosition(A.munniHead);
+      mithu.root.getWorldPosition(A.mithu);
+      mithu.anchors.headTop.getWorldPosition(A.mithuHead);
+      cast.fly.anchors.body.getWorldPosition(A.fly);
+      const v = view(shotTime(t), A);
+      cam.position.copy(v.pos);
+      cam.lookAt(v.target);
+      if (cam.fov !== v.fov) {
+        cam.fov = v.fov;
+        cam.updateProjectionMatrix();
+      }
+      cam.updateMatrixWorld();
+      const dist = v.pos.distanceTo(v.focus);
+      const shadow = dist < 3 ? 3 : dist < 7 ? 6 : 14;
+      return { target: v.target, focus: v.focus, fov: v.fov, shadow, range: Math.max(0.5, dist * 0.4), bokeh: v.bokeh, day: dayAt(dt), scene: sceneAt(t).id, shot: v.shot };
+    },
+  };
+}
+
+async function showcaseMode(scene: THREE.Scene, cam: THREE.PerspectiveCamera, world: World, progress: (k: number, label: string) => void): Promise<Mode> {
+  const sc = await import('./showcase');
+  // the village pond world, held at the clear morning the showcase light (MORNING) matches
+  const worldT = SCENES[10].t0;
   progress(0.1, 'Sculpting Bholu');
   await tick();
   const bholu = buildBholu();
@@ -125,14 +290,89 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
   progress(0.75, 'Polishing Mithu’s mirror');
   await tick();
   const mithu = buildMithu();
-  const cast: Record<Who, Character> = { bholu, munni, mithu };
+  const cast: Record<ShowWho, Character> = { bholu, munni, mithu };
   for (const c of Object.values(cast)) scene.add(c.root);
   progress(0.85, 'Finding a toothbrush');
   await tick();
-  const brush = buildShowcaseBrush();
+  const brush = sc.buildShowcaseBrush();
   bholu.anchors.hoofGripR.add(brush);
-  const rock = buildPerchRock();
+  const rock = sc.buildPerchRock();
   scene.add(rock);
+
+  const target = new THREE.Vector3();
+  const tmp = new THREE.Vector3();
+  let camOverride: Partial<ShowcaseCam> | null = null;
+  return {
+    speakers: cast,
+    debugCam: (c) => {
+      camOverride = c;
+    },
+    render(t) {
+      const f = sc.showcaseFrame(t);
+      for (const who of Object.keys(cast) as ShowWho[]) {
+        const p = f.poses[who];
+        cast[who].root.visible = !!p;
+        if (p) cast[who].apply(p);
+      }
+      brush.visible = f.brush;
+      rock.visible = !!f.rock;
+      if (f.rock) rock.position.set(...f.rock);
+      scene.updateMatrixWorld();
+
+      // camera: orbit round a point or a character's anchor
+      const c = camOverride ? { ...f.cam, ...camOverride } : f.cam;
+      if (Array.isArray(c.target)) target.set(...c.target);
+      else {
+        cast[c.target.who].anchors[c.target.anchor].getWorldPosition(target);
+        if (c.target.offset) target.add(tmp.set(...c.target.offset));
+      }
+      cam.position.set(target.x - Math.sin(c.az) * Math.cos(c.el) * c.dist, target.y + Math.sin(c.el) * c.dist, target.z + Math.cos(c.az) * Math.cos(c.el) * c.dist);
+      cam.lookAt(target);
+      if (cam.fov !== c.fov) {
+        cam.fov = c.fov;
+        cam.updateProjectionMatrix();
+      }
+      cam.updateMatrixWorld();
+      world.update(worldT + t);
+      return { target, focus: target, fov: c.fov, shadow: c.shadow, range: c.range, bokeh: c.bokeh, day: null, scene: f.station, shot: f.slot };
+    },
+  };
+}
+
+// ============================================================================================ the engine
+
+export async function createEngine(canvas: HTMLCanvasElement, progress: (k: number, label: string) => void, opts: EngineOpts = {}): Promise<Engine & { debug: EngineDebug }> {
+  const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: true, preserveDrawingBuffer: false });
+  const scene = new THREE.Scene();
+  let composer: EffectComposer | null = null;
+  try {
+    return await build(R, scene, (c) => (composer = c), progress, opts);
+  } catch (e) {
+    // a partial build: free what was made, then the renderer
+    disposeTree(scene);
+    scene.environment?.dispose();
+    (composer as EffectComposer | null)?.dispose();
+    R.dispose();
+    throw e;
+  }
+}
+
+async function build(R: THREE.WebGLRenderer, scene: THREE.Scene, own: (c: EffectComposer) => void, progress: (k: number, label: string) => void, opts: EngineOpts): Promise<Engine & { debug: EngineDebug }> {
+  R.setPixelRatio(pixelRatio());
+  R.shadowMap.enabled = true;
+  R.shadowMap.type = THREE.PCFSoftShadowMap;
+  R.toneMapping = THREE.NoToneMapping;
+  R.outputColorSpace = THREE.SRGBColorSpace;
+  R.info.autoReset = false;
+
+  const cam = new THREE.PerspectiveCamera(32, 16 / 9, 0.03, 900);
+  const fog = new THREE.FogExp2(MORNING.fog, MORNING.fogD);
+  scene.fog = fog;
+
+  progress(0.04, 'Filling the johad');
+  await tick();
+  const world = buildWorld();
+  scene.add(world.group);
 
   // ---- light
   const sun = new THREE.DirectionalLight(MORNING.sun, MORNING.sunI);
@@ -150,6 +390,8 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
   const bounce = new THREE.DirectionalLight(MORNING.bounce, MORNING.bounceI);
   scene.add(bounce, bounce.target);
 
+  const mode = opts.showcase ? await showcaseMode(scene, cam, world, progress) : await filmMode(scene, cam, world, progress);
+
   progress(0.9, 'Lighting the sky');
   await tick();
   {
@@ -162,19 +404,14 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
     scene.environment = pm.fromScene(envScene, 0.04).texture;
     scene.environmentIntensity = MORNING.env;
     pm.dispose();
-    envScene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.geometry.dispose();
-        (m.material as THREE.Material).dispose();
-      }
-    });
+    disposeTree(envScene);
   }
 
   // ---- lens
   progress(0.96, 'Polishing the lens');
   await tick();
   const composer = new EffectComposer(R, { multisampling: 4, frameBufferType: THREE.HalfFloatType });
+  own(composer);
   composer.addPass(new RenderPass(scene, cam));
   const dof = new DepthOfFieldEffect(cam, { worldFocusDistance: 4, worldFocusRange: 1.6, bokehScale: 1.4, resolutionScale: 0.5 });
   const bloom = new BloomEffect({ intensity: 0.45, luminanceThreshold: 0.85, luminanceSmoothing: 0.25, mipmapBlur: true, radius: 0.65 });
@@ -182,19 +419,21 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
   const grain = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
   grain.blendMode.opacity.value = 0.025;
-  composer.addPass(new EffectPass(cam, dof));
+  const dofPass = new EffectPass(cam, dof);
+  composer.addPass(dofPass);
   // AgX is gentle on highlights but greys a bright palette down; a touch of saturation and contrast after it
   // gives back the saturated-but-warm look of the art direction
   const sat = new HueSaturationEffect({ saturation: 0.16 });
   const contrast = new BrightnessContrastEffect({ brightness: 0.0, contrast: 0.1 });
-  composer.addPass(new EffectPass(cam, bloom, tone, sat, contrast, vignette, grain));
+  const lookPass = new EffectPass(cam, bloom, tone, sat, contrast, vignette, grain);
+  composer.addPass(lookPass);
+  const passes = [dofPass, lookPass];
 
-  const target = new THREE.Vector3();
   const focus = new THREE.Vector3();
   const tmp = new THREE.Vector3();
+  const morning = { sun: new THREE.Color(MORNING.sun), hemiSky: new THREE.Color(MORNING.hemiSky), bounce: new THREE.Color(MORNING.bounce), fog: new THREE.Color(MORNING.fog) };
   let lastShadow = 0;
-  let camOverride: Partial<ShowcaseCam> | null = null;
-  let station = 0;
+  let sceneNo = 0;
   let shot = 0;
   const heads: Record<Speaker, { x: number; y: number; visible: boolean }> = {
     munni: { x: 0, y: 0, visible: false },
@@ -202,66 +441,65 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
     mithu: { x: 0, y: 0, visible: false },
   };
 
-  function render(t: number) {
-    const f = showcaseFrame(t);
-    station = f.station;
-    shot = f.slot;
-    for (const who of Object.keys(cast) as Who[]) {
-      const p = f.poses[who];
-      cast[who].root.visible = !!p;
-      if (p) cast[who].apply(p);
-    }
-    brush.visible = f.brush;
-    rock.visible = !!f.rock;
-    if (f.rock) rock.position.set(...f.rock);
-    scene.updateMatrixWorld();
+  /** The key, fill, fog and sky-light of a day (null: the showcase's fixed MORNING). */
+  function light(day: Day | null) {
+    const dir = day ? day.sunDir : MORNING.sunDir;
+    sun.color.copy(day ? day.sun : morning.sun);
+    sun.intensity = day ? day.sunI : MORNING.sunI;
+    fog.color.copy(day ? day.fog : morning.fog);
+    fog.density = day ? day.fogD : MORNING.fogD;
+    // the fill and the environment follow the sun's climb cheaply (no PMREM per frame): dawn is a little dimmer
+    // and warmer, the clear morning is exactly MORNING
+    const k = day ? THREE.MathUtils.clamp((day.sunI - 1.5) / (MORNING.sunI - 1.5), 0, 1) : 1;
+    hemi.color.copy(morning.hemiSky);
+    if (day) hemi.color.lerp(day.hor, 0.35 * (1 - k));
+    hemi.intensity = MORNING.hemiI * (0.8 + 0.2 * k);
+    bounce.color.copy(morning.bounce);
+    if (day) bounce.color.lerp(day.sun, 0.4 * (1 - k));
+    scene.environmentIntensity = MORNING.env * (0.75 + 0.25 * k);
+    return dir;
+  }
 
-    // camera: orbit round a point or a character's anchor
-    const c = camOverride ? { ...f.cam, ...camOverride } : f.cam;
-    if (Array.isArray(c.target)) target.set(...c.target);
-    else {
-      cast[c.target.who].anchors[c.target.anchor].getWorldPosition(target);
-      if (c.target.offset) target.add(tmp.set(...c.target.offset));
-    }
-    cam.position.set(target.x - Math.sin(c.az) * Math.cos(c.el) * c.dist, target.y + Math.sin(c.el) * c.dist, target.z + Math.cos(c.az) * Math.cos(c.el) * c.dist);
-    cam.lookAt(target);
-    if (cam.fov !== c.fov) {
-      cam.fov = c.fov;
-      cam.updateProjectionMatrix();
-    }
-    cam.updateMatrixWorld();
-    world.update(worldT + t);
+  function render(t: number) {
+    const f = mode.render(t);
+    sceneNo = f.scene;
+    shot = f.shot;
+    const sunDir = light(f.day);
 
     // the sun's shadow box follows what we look at; close-ups get a tight one for crisp contact shadows
-    if (c.shadow !== lastShadow) {
+    if (f.shadow !== lastShadow) {
       const sc = sun.shadow.camera;
-      sc.left = -c.shadow;
-      sc.right = c.shadow;
-      sc.top = c.shadow;
-      sc.bottom = -c.shadow;
+      sc.left = -f.shadow;
+      sc.right = f.shadow;
+      sc.top = f.shadow;
+      sc.bottom = -f.shadow;
       sc.updateProjectionMatrix();
-      lastShadow = c.shadow;
+      lastShadow = f.shadow;
     }
-    sun.target.position.set(target.x, 0, target.z);
-    sun.position.copy(sun.target.position).addScaledVector(MORNING.sunDir, 15);
+    sun.target.position.set(f.target.x, 0, f.target.z);
+    sun.position.copy(sun.target.position).addScaledVector(sunDir, 15);
     sun.target.updateMatrixWorld();
     bounce.target.position.copy(sun.target.position);
     bounce.position.set(sun.target.position.x + 3, -6, sun.target.position.z + 6);
     bounce.target.updateMatrixWorld();
 
-    focus.copy(target);
+    focus.copy(f.focus);
     dof.target = focus;
-    dof.cocMaterial.worldFocusRange = c.range;
-    dof.bokehScale = c.bokeh;
+    dof.cocMaterial.worldFocusRange = f.range;
+    dof.bokehScale = f.bokeh;
 
+    // the grain's pattern comes from the film frame, not from the composer's wall clock
+    const frame = Math.floor(t * 30 + 1e-6);
+    const gt = 1 + (((frame * 0.6180339887) % 1) + 1) % 1;
+    for (const p of passes) (p.fullscreenMaterial as EffectMaterial).time = gt;
     R.info.reset();
-    composer.render();
+    composer.render(0);
 
     // where the heads are on screen, for speech bubbles
     for (const who of Object.keys(heads) as Speaker[]) {
-      const ch = cast[who];
+      const ch = mode.speakers[who];
       const h = heads[who];
-      if (!ch.root.visible) {
+      if (!ch || !ch.root.visible) {
         h.visible = false;
         continue;
       }
@@ -281,19 +519,22 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
   }
 
   function dispose() {
-    for (const c of Object.values(cast)) c.dispose();
-    scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.geometry) m.geometry.dispose();
-      const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
-      for (const mat of mats) {
-        for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
-        mat.dispose();
-      }
-    });
+    for (const c of Object.values(mode.speakers)) c?.dispose();
+    disposeTree(scene);
     scene.environment?.dispose();
     composer.dispose();
     R.dispose();
+  }
+
+  function centrePixels(t: number, n = 64): Uint8Array {
+    render(t);
+    const gl = R.getContext();
+    const w = gl.drawingBufferWidth;
+    const h = gl.drawingBufferHeight;
+    const out = new Uint8Array(n * n * 4);
+    R.setRenderTarget(null);
+    gl.readPixels(Math.max(0, Math.floor((w - n) / 2)), Math.max(0, Math.floor((h - n) / 2)), n, n, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    return out;
   }
 
   progress(1, 'Ready');
@@ -301,12 +542,14 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
     render,
     resize,
     dispose,
-    info: () => ({ calls: R.info.render.calls, tris: R.info.render.triangles, scene: station, shot }),
+    info: () => ({ calls: R.info.render.calls, tris: R.info.render.triangles, scene: sceneNo, shot }),
     heads: () => ({ munni: { ...heads.munni }, bholu: { ...heads.bholu }, mithu: { ...heads.mithu } }),
     debug: {
-      cam: (c) => {
-        camOverride = c;
-      },
+      cam: (c) => mode.debugCam?.(c),
+      centrePixels,
     },
   };
 }
+
+/** The shot list, for the page's HUD and stepping. */
+export { SHOTS };
