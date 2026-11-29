@@ -167,6 +167,7 @@ function bodyField(x: number, y: number, z: number) {
   d = smin(d, ell(x, y, z, 0, 0.56, 0, 0.33, 0.23, 0.42), 0.1); // pot belly
   d = smin(d, cap(x, y, z, [0, 0.8, 0.36], [0, 0.98, 0.56], 0.22, 0.19), 0.1); // short thick neck
   d = smin(d, ell(x, y, z, 0, 0.74, 0.5, 0.15, 0.14, 0.12), 0.08); // throat / dewlap
+  d = smin(d, ell(x, y, z, 0, 0.99, 0.36, 0.2, 0.15, 0.2), 0.1); // a thick nape, filling the notch behind the skull
   // front legs: shoulder, knee, cannon, fetlock, pastern (skipped where they cannot touch the surface)
   if (cap(ax, y, z, FL.upper, FL.hoof, 0.16, 0.16) < d + 0.08) d = frontLeg(d, ax, y, z);
   if (cap(ax, y, z, BL.upper, BL.hoof, 0.22, 0.22) < d + 0.08) d = hindLeg(d, ax, y, z);
@@ -277,7 +278,8 @@ function headField(L: HeadLayout): Field {
     const dx = ax - ex;
     const dy = y - ey;
     const dz = z - ez;
-    d = smax(d, -(Math.sqrt(dx * dx + dy * dy + dz * dz) - EYE_R * 1.0), 0.015);
+    // (a hair wider than the eye and with a tight fillet, so the skin meets the lids flush: no dark groove)
+    d = smax(d, -(Math.sqrt(dx * dx + dy * dy + dz * dz) - EYE_R * 1.06), 0.008);
     d = smax(d, -nostrilHole(x, y, z), 0.012); // big nostrils
     return d + 0.002 * lump(x, y, z);
   };
@@ -298,8 +300,10 @@ function jawField(x: number, y: number, z: number) {
   const Y = y + JAW_HINGE[1];
   const Z = z + JAW_HINGE[2];
   const ax = Math.abs(X);
-  let d = ell(X, Y, Z, 0, -0.19, 0.32, 0.15, 0.07, 0.13);
-  d = smin(d, cap(ax, Y, Z, [0.15, -0.15, 0.1], [0.07, -0.23, 0.3], 0.06, 0.065), 0.05);
+  // a soft rounded chin tucked up under the muzzle (its underside runs flush with the muzzle's at rest, so it
+  // reads as part of the muzzle, not a hanging lobe); it only shows itself when the jaw drops
+  let d = ell(X, Y, Z, 0, -0.17, 0.32, 0.13, 0.062, 0.115);
+  d = smin(d, cap(ax, Y, Z, [0.13, -0.12, 0.1], [0.07, -0.18, 0.28], 0.05, 0.05), 0.04);
   return d + 0.002 * lump(X, Y, Z);
 }
 function paintJaw(x: number, y: number, z: number, out: THREE.Color) {
@@ -353,11 +357,12 @@ function hoofField(x: number, y: number, z: number) {
   // the cleft between the toes, open at the front and the sole
   const cleft = Math.max(ax - 0.0045, -(z + 0.005), y + 0.022);
   d = smax(d, -cleft, 0.004);
-  d = smin(d, ell(ax, y, z, 0.034, 0.028, -0.066, 0.017, 0.022, 0.016), 0.012); // dewclaws
+  d = smin(d, ell(ax, y, z, 0.03, 0.036, -0.068, 0.01, 0.012, 0.009), 0.008); // small dewclaws, high at the back
   return d;
 }
 function paintHoof(x: number, y: number, z: number, out: THREE.Color) {
   out.copy(C.hoof).lerp(C.dark, 0.35 * sm(-0.02, 0.0, y));
+  out.lerp(C.sock, 0.55 * sm(0.015, 0.03, y) * sm(-0.045, -0.06, z)); // dewclaws: subtle, the stocking's grey
   mottled(out, x, y, z, 0.04);
 }
 
@@ -554,6 +559,7 @@ export function buildBholu(): Character {
     muzzle: 'buffalo',
     irisColor: PAL.bholuIris,
     skinColor: PAL.bholu,
+    mouthSkinColor: PAL.bholuMuzzle, // puffed cheeks are muzzle, not dark beads
     eyeAspect: [1, 1.05, 0.92],
     eyeTilt: -0.1, // outer corners droop a little: sleepy
     mouthPos: [L.mouth[0], L.mouth[1] - L.eye[1], L.mouth[2] - L.eye[2]],
@@ -598,7 +604,7 @@ export function buildBholu(): Character {
       e.rotation.z += -roll * 0.45 + side * perk;
     });
     // squash and stretch, applied once: on the head joint (the face rig's own squash is zeroed)
-    squash(head, f);
+    squash(head, f, 1.6); // a big head: a stronger squash so ±1 reads on screen
   };
 
   const ch = makeCharacter({ name: 'bholu', root, joints, anchors, face: faceOnce, extra });

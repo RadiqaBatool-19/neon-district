@@ -126,7 +126,7 @@ export const BHOLU_EXPR: Record<string, Pose> = {
   ),
   sniff_confused: P(
     { head: [0.16, 0.12, 0.2], neck: [0.05, 0, 0], earR: [0, 0, 0.25] },
-    { eyeOpenL: 0.95, eyeOpenR: 0.65, browL: 0.85, browR: -0.55, browUp: 0.2, lookX: -0.25, lookY: -0.75, mouth: { o: 0.45, ew: 0.25 }, mouthOpen: 0.05 },
+    { eyeOpenL: 0.95, eyeOpenR: 0.65, browL: 0.85, browR: -0.55, browUp: 0.2, lookX: -0.25, lookY: -0.75, mouth: { o: 0.45, ew: 0.25 }, mouthOpen: 0.05, cheekPuff: 0.35 },
   ),
   disgust: P(
     { head: [-0.12, -0.14, -0.08], neck: [-0.1, 0, 0] },
@@ -182,7 +182,7 @@ const SIT_HOLD: Pose = (() => {
   j.legFR_upper = [0.55, 0, 0.18];
   j.legFR_lower = [-1.6, 0, 0];
   j.legFR_fetlock = [-0.55, 0, 0];
-  j.legFR_hoof = [-0.35, 0, 0];
+  j.legFR_hoof = [-0.75, 0, 0]; // toes curled right over the handle
   j.head = [0.6, -0.12, 0.06];
   return { root: SIT_POSE.root, joints: j, face: { mouth: { smile: 0.6 }, eyeOpenL: 0.95, eyeOpenR: 0.95, lookX: -0.45, lookY: -0.2, browUp: 0.3 } };
 })();
@@ -262,7 +262,7 @@ function frameOf(i: number, u: number, t: number): Omit<ShowcaseFrame, 'slot' | 
     case 'munni-turntable':
       return { ...none, poses: { munni: P({ head: [0.02 * Math.sin(t * 2), 0, 0] }, { mouth: { smile: 0.7 }, browUp: 0.2 }) }, cam: { target: [0, 0.6, 0], az: turntable(u), el: 0.12, dist: 3.3, fov: 32, shadow: 2, range: 1.4, bokeh: 1.6 } };
     case 'mithu-turntable':
-      return { poses: { mithu: placed(MITHU_IDLE, [0, 0.24, 0]) }, rock: [0, 0, 0], brush: false, cam: { target: [0, 0.47, 0], az: turntable(u), el: 0.08, dist: 1.4, fov: 30, shadow: 1, range: 0.5, bokeh: 1.4 } };
+      return { poses: { mithu: placed(MITHU_IDLE, [0, 0.24, 0]) }, rock: [0, 0, 0], brush: false, cam: { target: [0, 0.42, 0], az: turntable(u), el: 0.1, dist: 1.05, fov: 30, shadow: 1, range: 0.5, bokeh: 1.4 } };
     case 'lineup':
       return {
         poses: {
@@ -305,14 +305,14 @@ function frameOf(i: number, u: number, t: number): Omit<ShowcaseFrame, 'slot' | 
     case 'walk-to-sit': {
       const k = sm(0.6, 1.8, u);
       const pose = blendPose(showcaseWalkPose(t), withBreath({ ...SIT_POSE, face: { mouth: { smile: 0.6 }, browUp: 0.2 } }, t), k);
-      return { ...none, poses: { bholu: pose }, cam: { target: [0, 0.62, 0.1], az: 1.25 - 0.6 * sm(0.6, 3, u), el: 0.12, dist: 3.9, fov: 32, shadow: 2.2, range: 1.6, bokeh: 1.4 } };
+      return { ...none, poses: { bholu: pose }, cam: { target: [0, 0.62 + 0.2 * k, 0.1], az: 1.25 - 0.6 * sm(0.6, 3, u), el: 0.12, dist: 3.9 + 0.5 * k, fov: 32, shadow: 2.2, range: 1.6, bokeh: 1.4 } };
     }
     case 'brush-hold':
-      return { rock: null, brush: true, poses: { bholu: withBreath(SIT_HOLD, t) }, cam: { target: [0, 0.75, 0.25], az: 0.35 + wob, el: 0.1, dist: 3.1, fov: 32, shadow: 2, range: 1.4, bokeh: 1.4 } };
+      return { rock: null, brush: true, poses: { bholu: withBreath(SIT_HOLD, t) }, cam: { target: [0, 0.85, 0.25], az: 0.35 + wob, el: 0.1, dist: 3.6, fov: 32, shadow: 2, range: 1.4, bokeh: 1.4 } };
     case 'brush-grip':
       return { rock: null, brush: true, poses: { bholu: withBreath(SIT_HOLD, t) }, cam: { target: { who: 'bholu', anchor: 'hoofGripR', offset: [0, 0.06, 0] }, az: 0.6 + wob, el: 0.05, dist: 1.25, fov: 30, shadow: 1, range: 0.35, bokeh: 1.6 } };
     case 'brush-hide':
-      return { rock: null, brush: true, poses: { bholu: withBreath(keyed([[0, SIT_HOLD], [0.2, SIT_HIDE]], u, 0.6), t) }, cam: { target: [0, 0.75, 0.1], az: 0.25 - 0.4 * sm(0.5, 3.8, u), el: 0.1, dist: 3.3, fov: 32, shadow: 2, range: 1.4, bokeh: 1.4 } };
+      return { rock: null, brush: true, poses: { bholu: withBreath(keyed([[0, SIT_HOLD], [0.2, SIT_HIDE]], u, 0.6), t) }, cam: { target: [0, 0.85, 0.1], az: 0.25 - 0.4 * sm(0.5, 3.8, u), el: 0.1, dist: 3.7, fov: 32, shadow: 2, range: 1.4, bokeh: 1.4 } };
     case 'teeth-front': {
       const k = sm(0.5, 3.5, u);
       return { ...none, poses: { bholu: withBreath(P({ head: [-0.1, 0, 0] }, { mouth: { grin: 1 }, mouthOpen: 0.32, teethClean: k, backTeethClean: 0, browUp: 0.3 + 0.3 * k, eyeOpenL: 0.9 + 0.2 * k, eyeOpenR: 0.9 + 0.2 * k }), t) }, cam: { target: { who: 'bholu', anchor: 'mouth', offset: [0, 0.05, 0] }, az: 0.15, el: 0.08, dist: 1.45, fov: 30, shadow: 1.2, range: 0.4, bokeh: 1.3 } };
@@ -377,9 +377,9 @@ export function buildShowcaseBrush(): THREE.Object3D {
   g.name = 'showcaseBrush';
   const mesh = meshOf(geoOf(s), m, 'brush');
   // seated in Bholu's hoof grip: the handle runs out of the hoof up the grip's −Y (up, when his hoof is
-  // curled in front of his chest), the bristles face the grip's −Z (forward), pinched 6 cm up the handle
+  // curled in front of his chest), the bristles face the grip's −Z (forward), clasped 11 cm up the handle
   mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)));
-  mesh.position.set(0, 0.06, 0);
+  mesh.position.set(0, 0.11, -0.012); // the handle runs right through the curled hoof and out below it
   g.add(mesh);
   return g;
 }

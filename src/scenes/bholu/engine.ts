@@ -8,7 +8,7 @@ import { buildMunni } from './characters/munni';
 import { buildMithu } from './characters/mithu';
 import type { Character } from './characters/character';
 import type { Speaker } from './lyrics';
-import { buildBankPatch, buildPerchRock, buildShowcaseBrush, showcaseFrame, type Who } from './showcase';
+import { buildBankPatch, buildPerchRock, buildShowcaseBrush, showcaseFrame, type ShowcaseCam, type Who } from './showcase';
 
 export interface Engine {
   render(t: number): void;
@@ -17,6 +17,12 @@ export interface Engine {
   info(): { calls: number; tris: number; scene: number; shot: number };
   /** Normalised 0..1 screen positions (y down) of each speaker's `headTop` anchor after the last render. */
   heads(): Record<Speaker, { x: number; y: number; visible: boolean }>;
+}
+
+/** Dev-only extras (not part of the film's Engine contract). */
+export interface EngineDebug {
+  /** Override parts of the showcase camera for inspection (null restores it). */
+  cam(c: Partial<ShowcaseCam> | null): void;
 }
 
 export interface EngineOpts {
@@ -32,16 +38,19 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 0));
  */
 export const MORNING = {
   sunDir: new THREE.Vector3(-0.55, 0.62, 0.56).normalize(),
-  sun: '#ffd6a6',
-  sunI: 3.1,
-  hemiSky: '#c4d4e6',
-  hemiGround: '#c49a70',
-  hemiI: 0.95,
-  zen: '#3f86d6',
-  hor: '#d8e6ea',
-  glow: '#ffd59a',
-  fog: '#d9e2dc',
-  fogD: 0.009,
+  sun: '#ffd09a',
+  sunI: 3.5,
+  hemiSky: '#d9dde2', // a near-neutral sky fill: shadows stay slate, not navy
+  hemiGround: '#d2a77c',
+  hemiI: 1.0,
+  /** warm light bounced up off the sunlit bank into the undersides (chins, chests, bellies) */
+  bounce: '#f0bf8c',
+  bounceI: 0.55,
+  zen: '#5a9be2',
+  hor: '#f6e7cc',
+  glow: '#ffd79c',
+  fog: '#f1e6d0',
+  fogD: 0.0055,
   env: 0.5,
 };
 
@@ -70,7 +79,7 @@ function buildSky(zenK = 1) {
       void main() {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, -0.2, 1.0);
-        vec3 c = mix(hor, zen, pow(smoothstep(-0.02, 0.75, h), 0.7));
+        vec3 c = mix(hor, zen, pow(smoothstep(-0.04, 0.5, h), 0.6));
         float s = max(0.0, dot(d, normalize(sunDir)));
         c += glow * (0.35 * pow(s, 8.0) + 0.6 * pow(s, 90.0));
         gl_FragColor = vec4(c, 1.0);
@@ -83,7 +92,7 @@ function buildSky(zenK = 1) {
   return sky;
 }
 
-export async function createEngine(canvas: HTMLCanvasElement, progress: (k: number, label: string) => void, opts: EngineOpts = { showcase: true }): Promise<Engine> {
+export async function createEngine(canvas: HTMLCanvasElement, progress: (k: number, label: string) => void, opts: EngineOpts = { showcase: true }): Promise<Engine & { debug: EngineDebug }> {
   void opts; // the showcase is the only mode so far
   const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: true, preserveDrawingBuffer: false });
   R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -135,13 +144,15 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(MORNING.hemiSky, MORNING.hemiGround, MORNING.hemiI);
   scene.add(hemi);
+  const bounce = new THREE.DirectionalLight(MORNING.bounce, MORNING.bounceI);
+  scene.add(bounce, bounce.target);
 
   progress(0.9, 'Lighting the sky');
   await tick();
   {
     const pm = new THREE.PMREMGenerator(R);
     const envScene = new THREE.Scene();
-    envScene.add(buildSky(0.45)); // a softer sky for the fill, so shadows read cool but not navy
+    envScene.add(buildSky(0.3)); // a softer sky for the fill, so shadows read cool but not navy
     const groundM = new THREE.Mesh(new THREE.CircleGeometry(300, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#9a7a58' }));
     groundM.position.y = -2;
     envScene.add(groundM);
@@ -164,14 +175,14 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
   composer.addPass(new RenderPass(scene, cam));
   const dof = new DepthOfFieldEffect(cam, { worldFocusDistance: 4, worldFocusRange: 1.6, bokehScale: 1.4, resolutionScale: 0.5 });
   const bloom = new BloomEffect({ intensity: 0.45, luminanceThreshold: 0.85, luminanceSmoothing: 0.25, mipmapBlur: true, radius: 0.65 });
-  const vignette = new VignetteEffect({ offset: 0.35, darkness: 0.42 });
+  const vignette = new VignetteEffect({ offset: 0.38, darkness: 0.32 });
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
   const grain = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
-  grain.blendMode.opacity.value = 0.05;
+  grain.blendMode.opacity.value = 0.025;
   composer.addPass(new EffectPass(cam, dof));
   // AgX is gentle on highlights but greys a bright palette down; a touch of saturation and contrast after it
   // gives back the saturated-but-warm look of the art direction
-  const sat = new HueSaturationEffect({ saturation: 0.14 });
+  const sat = new HueSaturationEffect({ saturation: 0.16 });
   const contrast = new BrightnessContrastEffect({ brightness: 0.0, contrast: 0.1 });
   composer.addPass(new EffectPass(cam, bloom, tone, sat, contrast, vignette, grain));
 
@@ -179,6 +190,7 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
   const focus = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   let lastShadow = 0;
+  let camOverride: Partial<ShowcaseCam> | null = null;
   let station = 0;
   let shot = 0;
   const heads: Record<Speaker, { x: number; y: number; visible: boolean }> = {
@@ -202,7 +214,7 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
     scene.updateMatrixWorld();
 
     // camera: orbit round a point or a character's anchor
-    const c = f.cam;
+    const c = camOverride ? { ...f.cam, ...camOverride } : f.cam;
     if (Array.isArray(c.target)) target.set(...c.target);
     else {
       cast[c.target.who].anchors[c.target.anchor].getWorldPosition(target);
@@ -230,6 +242,9 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
     sun.target.position.set(target.x, 0, target.z);
     sun.position.copy(sun.target.position).addScaledVector(MORNING.sunDir, 15);
     sun.target.updateMatrixWorld();
+    bounce.target.position.copy(sun.target.position);
+    bounce.position.set(sun.target.position.x + 3, -6, sun.target.position.z + 6);
+    bounce.target.updateMatrixWorld();
 
     focus.copy(target);
     dof.target = focus;
@@ -285,5 +300,10 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
     dispose,
     info: () => ({ calls: R.info.render.calls, tris: R.info.render.triangles, scene: station, shot }),
     heads: () => ({ munni: { ...heads.munni }, bholu: { ...heads.bholu }, mithu: { ...heads.mithu } }),
+    debug: {
+      cam: (c) => {
+        camOverride = c;
+      },
+    },
   };
 }

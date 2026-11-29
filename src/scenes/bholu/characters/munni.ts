@@ -214,6 +214,20 @@ function kameezField(x: number, y: number, z: number) {
  */
 const kameezUV = (x: number, y: number, z: number): [number, number] => [(4 * Math.abs(Math.atan2(x, z))) / Math.PI, clamp((y - HEM_Y) / (TOP_Y - HEM_Y))];
 
+/**
+ * Sleeve UVs: u runs around the sleeve's own axis (not round her body, which smeared the print into stripes
+ * where the sleeve's side faces sideways), at the same print scale as the bodice; v as on the bodice.
+ */
+const sleeveUV = (x: number, y: number, z: number): [number, number] => {
+  const ax = Math.abs(x);
+  const top: P3 = [SHOULDER[0] - 0.035, SHOULDER[1] - 0.005, 0];
+  const [a, b] = y > ELBOW[1] ? [top, ELBOW] : [ELBOW, CUFF];
+  const k = clamp((y - a[1]) / (b[1] - a[1]));
+  const cx = a[0] + (b[0] - a[0]) * k;
+  const cz = a[2] + (b[2] - a[2]) * k;
+  return [(1.25 * Math.abs(Math.atan2(ax - cx, z - cz))) / Math.PI, clamp((y - HEM_Y) / (TOP_Y - HEM_Y))];
+};
+
 /** The block print, painted fresh for every Munni (disposeObject disposes it with her). */
 function blockPrint(): THREE.Texture {
   const t = canvasTex(256, 512, (g) => {
@@ -433,7 +447,7 @@ function sculpts(): Sculpts {
   if (SCULPTS) return SCULPTS;
   const body = sculpt(bodyField, [-0.24, -0.01, -0.09], [0.24, 0.9, 0.13], 0.0065, paintBody);
   const kameez = withUV(sculpt(kameezField, [-0.23, 0.26, -0.16], [0.23, 0.82, 0.17], 0.0065, (_x, _y, _z, o) => o.copy(C.white)), kameezUV);
-  const sleeves = withUV(sculpt(sleeveField, [-0.23, 0.48, -0.07], [0.23, 0.8, 0.07], 0.0055, (_x, _y, _z, o) => o.copy(C.white)), kameezUV);
+  const sleeves = withUV(sculpt(sleeveField, [-0.23, 0.48, -0.07], [0.23, 0.8, 0.07], 0.0055, (_x, _y, _z, o) => o.copy(C.white)), sleeveUV);
   const layout = headLayout();
   const head = sculpt(headField(layout), [-0.2, -0.01, -0.2], [0.2, 0.42, 0.2], 0.0058, paintHead);
   SCULPTS = {

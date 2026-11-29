@@ -61,7 +61,7 @@ const PARENT: Record<string, string | null> = {
   legR: 'body',
 };
 const HEAD_SCALE = 1.3;
-const FOLD = 1.45; // rest sweep of a folded wing
+const FOLD = 1.6; // rest sweep of a folded wing (a touch past square, so the folded wing angles in to the tapering back)
 const WING_LEN = 0.15;
 
 // head-local layout
@@ -85,26 +85,31 @@ const C = {
 
 // ============================================================================================ sculpts (joint-local)
 
+/**
+ * A parakeet's body: a full, forward chest, a slimmer back that tapers down and back into the tail, and a
+ * narrow neck rising from the shoulders, so the head sits on it as a separate shape (not one egg).
+ */
 function bodyField(x: number, y: number, z: number) {
-  let d = ell(x, y, z, 0, 0, -0.005, 0.06, 0.082, 0.064); // the egg of the body
-  d = smin(d, ell(x, y, z, 0, 0.028, 0.022, 0.054, 0.06, 0.05), 0.03); // puffed chest
-  d = smin(d, ell(x, y, z, 0, -0.04, 0.008, 0.052, 0.048, 0.054), 0.03); // belly
-  d = smin(d, cap(x, y, z, [0, 0.04, 0.01], [0, 0.095, 0.022], 0.04, 0.035), 0.025); // neck
-  d = smin(d, cap(x, y, z, [0, -0.03, -0.04], [0, -0.05, -0.07], 0.034, 0.02), 0.02); // where the tail grows
+  let d = ell(x, y, z, 0, 0.012, 0.012, 0.054, 0.066, 0.056); // the chest, carried forward
+  d = smin(d, ell(x, y, z, 0, -0.038, 0.0, 0.046, 0.05, 0.05), 0.03); // belly
+  d = smin(d, cap(x, y, z, [0, 0.0, -0.012], [0, -0.062, -0.062], 0.044, 0.018), 0.03); // back, tapering into the tail
+  d = smin(d, cap(x, y, z, [0, 0.05, 0.012], [0, 0.098, 0.024], 0.034, 0.027), 0.022); // a slim neck
   return d + 0.0008 * lump(x * 2, y * 2, z * 2);
 }
 function paintBody(x: number, y: number, z: number, out: THREE.Color) {
   out.copy(C.green);
-  out.lerp(C.belly, sm(-0.01, 0.035, z) * sm(0.06, 0.0, y) * 0.8); // paler front
+  out.lerp(C.belly, sm(-0.01, 0.035, z) * sm(0.07, 0.0, y) * 0.85); // paler yellow-green front
   out.lerp(C.dark, sm(0.0, -0.05, z) * 0.35); // a darker back
   mottled(out, x, y, z, 0.04);
 }
 
 function headField(x: number, y: number, z: number) {
   const ax = Math.abs(x);
-  let d = ell(x, y, z, 0, 0.035, 0.002, 0.051, 0.05, 0.054); // round head
-  d = smin(d, ell(ax, y, z, 0.022, 0.016, 0.022, 0.032, 0.03, 0.032), 0.02); // cheeks
-  d = smin(d, cap(x, y, z, [0, 0.01, -0.006], [0, -0.05, -0.012], 0.036, 0.036), 0.02); // neck, down into the body
+  let d = ell(x, y, z, 0, 0.037, 0.0, 0.048, 0.047, 0.052); // a round crown
+  d = smin(d, ell(x, y, z, 0, 0.055, 0.012, 0.036, 0.028, 0.04), 0.02); // a high, domed forehead
+  d = smin(d, ell(ax, y, z, 0.024, 0.012, 0.024, 0.03, 0.028, 0.03), 0.018); // full cheeks
+  d = smin(d, ell(x, y, z, 0, 0.004, 0.036, 0.02, 0.02, 0.02), 0.014); // the chin under the beak
+  d = smin(d, cap(x, y, z, [0, 0.005, -0.006], [0, -0.05, -0.012], 0.03, 0.027), 0.018); // the neck, down into the body
   return d + 0.0007 * lump(x * 2, y * 2, z * 2);
 }
 function paintHead(x: number, y: number, z: number, out: THREE.Color) {
@@ -122,43 +127,67 @@ function paintHead(x: number, y: number, z: number, out: THREE.Color) {
 const RING_Y = -0.03;
 function ringField(x: number, y: number, z: number) {
   const zz = z + 0.01;
-  const rr = Math.sqrt(x * x + zz * zz) - 0.034;
+  const rr = Math.sqrt(x * x + zz * zz) - 0.03;
   const tilt = RING_Y + 0.006 * (zz / 0.036); // a little lower at the back
-  return Math.sqrt(rr * rr + (y - tilt) ** 2) - 0.0048;
+  return Math.sqrt(rr * rr + (y - tilt) ** 2) - 0.0062;
 }
 function paintRing(x: number, _y: number, z: number, out: THREE.Color) {
   out.copy(C.black).lerp(C.pink, sm(-0.004, -0.02, z + 0.01));
   mottled(out, x, _y, z, 0.04);
 }
 
-/** Left wing, along +X from the shoulder, its chord along Z (thin in Y). Primaries at the tip, darker. */
+/**
+ * Left wing, along +X from the shoulder, its chord along Z (leading edge +Z), thin in Y (+Y is the outer face
+ * when folded). Three tiers shingled like real feathers: rounded coverts at the shoulder, a row of
+ * secondaries, then long tapering primaries at the tip. The whole wing is cupped (its outer edges and its tip
+ * curl toward −Y, the body) so a folded wing hugs his side instead of standing off it.
+ */
 function wingField(side: 1 | -1) {
-  return (x0: number, y: number, z: number) => {
+  return (x0: number, y0: number, z: number) => {
     const x = x0 * side;
-    let d = ell(x, y * 2.2, z, 0.055, 0, 0.0, 0.065, 0.032, 0.042) / 2.2; // covert feathers
-    d = smin(d, cap(x, y * 2.5, z, [0.05, 0, -0.012], [WING_LEN, 0, -0.03], 0.034, 0.006) / 2.5, 0.01); // primaries
-    // a scalloped trailing edge: one notch per feather
-    d = smax(d, -(ell(x, y, z, 0.0, 0, -0.07, 1, 1, 0.035 + 0.004 * Math.sin(x * 160))), 0.004);
-    return d + 0.0004 * lump(x * 3, y * 3, z * 3);
+    const y = y0 + 0.22 * Math.max(0, x - 0.03) ** 1.5 + 2.2 * z * z; // cup
+    // coverts: a rounded pad at the shoulder, its trailing edge scalloped one bump per feather
+    let d = ell(x, y * 2.2, z, 0.04, 0.004 * 2.2, 0.008, 0.05, 0.03, 0.034) / 2.2;
+    d = smax(d, -ell(x, y, z, 0.04, 0, -0.06, 1, 1, 0.034 + 0.003 * Math.cos(x * 190)), 0.003);
+    // secondaries: a broader tier under and behind the coverts
+    d = smin(d, ell(x, y * 2.6, z, 0.07, 0, -0.012, 0.062, 0.026, 0.04) / 2.6, 0.006);
+    d = smax(d, -ell(x, y, z, 0.07, 0, -0.085, 1, 1, 0.034 + 0.004 * Math.cos(x * 150)), 0.003);
+    // primaries: four long feathers fanning to the tip, each tapering to a point
+    for (let k = 0; k < 4; k++) {
+      const tip: P3 = [WING_LEN + 0.012 - 0.012 * k, -0.002, -0.018 - 0.008 * k];
+      d = smin(d, cap(x, y * 3, z, [0.07, 0, -0.004 - 0.008 * k], [tip[0], tip[1] * 3, tip[2]], 0.011, 0.002) / 3, 0.004);
+    }
+    return d + 0.0003 * lump(x * 3, y * 3, z * 3);
   };
 }
 function paintWing(side: 1 | -1) {
   return (x0: number, y: number, z: number, out: THREE.Color) => {
     const x = x0 * side;
-    out.copy(C.green).lerp(C.dark, sm(0.06, 0.11, x) * 0.8);
-    out.multiplyScalar(1 - 0.08 * Math.max(0, Math.sin(x * 160))); // feather rows
+    // coverts bright green, secondaries a deeper green, primaries turning blue-green at the tips
+    const sec = sm(0.0, -0.02, z - (0.034 - 0.04 * sm(0.04, 0.09, x)) + 0.02) * sm(0.03, 0.05, x);
+    out.copy(C.green).lerp(C.dark, 0.55 * sec);
+    out.lerp(C.tail, 0.75 * sm(0.085, 0.13, x));
+    out.multiplyScalar(1 - 0.07 * Math.max(0, Math.sin(x * 190))); // feather edges
     mottled(out, x, y, z, 0.03);
   };
 }
 
-/** The long tail, straight back along −Z from its root (thin in Y), turning blue-green toward the tip. */
+/**
+ * The long tail, back along −Z from its root, thin in Y: two long central streamers that taper to points, with
+ * shorter feathers fanned either side. Green at the root, turning blue-green toward the tips.
+ */
 function tailField(x: number, y: number, z: number) {
-  let d = cap(x, y * 2.6, z, [0, 0, 0], [0, 0, -0.21], 0.024, 0.006) / 2.6;
-  d = smin(d, cap(x, y * 2.2, z, [0, 0.002, -0.01], [0, 0.002, -0.1], 0.03, 0.014) / 2.2, 0.01); // outer feathers
-  return d + 0.0004 * lump(x * 3, y * 3, z * 3);
+  const ax = Math.abs(x);
+  let d = cap(ax, y * 2.8, z, [0.004, 0, 0], [0.004, 0, -0.28], 0.013, 0.0025) / 2.8; // central streamers
+  d = smin(d, cap(ax, y * 2.6, z, [0.008, 0.001 * 2.6, -0.004], [0.02, 0.003 * 2.6, -0.17], 0.013, 0.003) / 2.6, 0.006);
+  d = smin(d, cap(ax, y * 2.6, z, [0.01, 0.002 * 2.6, -0.006], [0.03, 0.005 * 2.6, -0.11], 0.012, 0.003) / 2.6, 0.006);
+  d = smin(d, ell(x, y, z, 0, 0.002, -0.012, 0.022, 0.012, 0.03), 0.01); // the root, under the back
+  return d + 0.0003 * lump(x * 3, y * 3, z * 3);
 }
 function paintTail(x: number, y: number, z: number, out: THREE.Color) {
-  out.copy(C.green).lerp(C.tail, sm(-0.04, -0.18, z));
+  out.copy(C.green).lerp(C.tail, sm(-0.04, -0.16, z));
+  out.lerp(C.dark, 0.25 * sm(-0.2, -0.27, z)); // darker tips
+  out.multiplyScalar(1 - 0.05 * Math.max(0, Math.sin(Math.abs(x) * 600))); // feather vanes
   mottled(out, x, y, z, 0.03);
 }
 
@@ -204,9 +233,9 @@ function sculpts(): Sculpts {
     body: sculpt(bodyField, [-0.08, -0.105, -0.1], [0.08, 0.13, 0.09], 0.0038, paintBody),
     head: sculpt(headField, [-0.07, -0.075, -0.07], [0.07, 0.1, 0.075], 0.0026, paintHead),
     ring: sculpt(ringField, [-0.05, -0.045, -0.06], [0.05, -0.012, 0.04], 0.0016, paintRing),
-    wingL: sculpt(wingField(1), [-0.02, -0.025, -0.07], [0.17, 0.025, 0.06], 0.0028, paintWing(1)),
-    wingR: sculpt(wingField(-1), [-0.17, -0.025, -0.07], [0.02, 0.025, 0.06], 0.0028, paintWing(-1)),
-    tail: sculpt(tailField, [-0.04, -0.02, -0.24], [0.04, 0.02, 0.03], 0.0026, paintTail),
+    wingL: sculpt(wingField(1), [-0.02, -0.04, -0.08], [0.18, 0.025, 0.06], 0.0024, paintWing(1)),
+    wingR: sculpt(wingField(-1), [-0.18, -0.04, -0.08], [0.02, 0.025, 0.06], 0.0024, paintWing(-1)),
+    tail: sculpt(tailField, [-0.05, -0.02, -0.3], [0.05, 0.02, 0.03], 0.0022, paintTail),
     leg: sculpt(legField, [-0.025, -0.072, -0.04], [0.025, 0.015, 0.045], 0.0016, paintLeg),
     layout: {
       eye: [ex, EYE_Y, eyeSurf - 0.35 * EYE_R],
@@ -242,7 +271,7 @@ export function buildMithu(): Character {
   joints.head.scale.setScalar(HEAD_SCALE); // a big cartoon head (everything on it, mirror included, scales with it)
   for (const side of [1, -1] as const) {
     const w = joints[side === 1 ? 'wingL' : 'wingR'];
-    w.rotation.set(Math.PI / 2, FOLD * side, -0.55 * side, 'YZX'); // folded along his side, drooping toward the tail
+    w.rotation.set(Math.PI / 2, FOLD * side, -0.72 * side, 'YZX'); // folded along his side, drooping toward the tail
   }
 
   joints.body.add(meshOf(geoOf(S.body), feathers, 'mithuBody'));

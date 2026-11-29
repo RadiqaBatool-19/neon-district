@@ -24,6 +24,8 @@ export interface FaceOpts {
   hasTeeth: boolean;
   muzzle: Muzzle;
   irisColor?: THREE.ColorRepresentation;
+  /** Puffed cheeks: the skin round the mouth (defaults to skinColor). */
+  mouthSkinColor?: THREE.ColorRepresentation;
   /** Lids and cheeks. Defaults per muzzle. */
   skinColor?: THREE.ColorRepresentation;
   lipColor?: THREE.ColorRepresentation;
@@ -59,9 +61,10 @@ interface Tube {
 /**
  * A tube of fixed topology swept along `n` points, with a radius profile r(s), s ∈ [0, 1], and an elliptical
  * section [aspectN, aspectB]. A radius of 0 closes an end smoothly, so sculpted strokes have no caps or seams.
- * The section frame is N = ref × T, B = T × N.
+ * The section frame is N = ref × T, B = T × N. `soften` (0..1) bends the normals toward +Z, so a stroke lying
+ * on a surface that faces +Z (lips on a muzzle) shades as if grown out of it rather than stuck on.
  */
-function makeTube(n: number, radial: number, radius: (s: number) => number, ref = AX_Z, aspect: [number, number] = [1, 1]): Tube {
+function makeTube(n: number, radial: number, radius: (s: number) => number, ref = AX_Z, aspect: [number, number] = [1, 1], soften = 0): Tube {
   const pos = new Float32Array(n * radial * 3);
   const nrm = new Float32Array(n * radial * 3);
   const idx: number[] = [];
@@ -106,6 +109,7 @@ function makeTube(n: number, radial: number, radius: (s: number) => number, ref 
           _a.copy(_t).multiplyScalar(i === 0 ? -1 : 1);
         } else {
           _a.set(c * _n.x / sN + s * _b.x / sB, c * _n.y / sN + s * _b.y / sB, c * _n.z / sN + s * _b.z / sB).normalize();
+          if (soften > 0) _a.lerp(AX_Z, soften).normalize(); // shade like the surface it lies on (+Z, facing out)
         }
         nrm[o] = _a.x;
         nrm[o + 1] = _a.y;
@@ -200,10 +204,13 @@ interface MuzzleDef {
   toothH: number;
   skin: string;
   lip: string;
+  /** Lip section [height, depth] and how far the lip normals are bent toward the face (see makeTube). */
+  lipAspect: [number, number];
+  lipSoften: number;
 }
 const MUZZLES: Record<Exclude<Muzzle, 'beak'>, MuzzleDef> = {
-  buffalo: { lipR: 0.1, wrap: 0.35, openD: 0.8, teeth: 6, toothH: 0.26, skin: PAL.bholu, lip: '#9c7f84' },
-  girl: { lipR: 0.055, wrap: 0.25, openD: 0.7, teeth: 6, toothH: 0.2, skin: PAL.munniSkin, lip: '#b5605a' },
+  buffalo: { lipR: 0.075, wrap: 0.35, openD: 0.8, teeth: 6, toothH: 0.26, skin: PAL.bholu, lip: PAL.bholuLip, lipAspect: [1, 0.55], lipSoften: 0.55 },
+  girl: { lipR: 0.055, wrap: 0.25, openD: 0.7, teeth: 6, toothH: 0.2, skin: PAL.munniSkin, lip: '#b5605a', lipAspect: [1, 1], lipSoften: 0 },
 };
 
 const MOUTH_N = 17;
@@ -244,7 +251,7 @@ export function buildFace(opts: FaceOpts): { group: THREE.Group; set(f: FaceCont
     brow: clay(opts.browColor, 0.72),
     dark: clay(PAL.pupil, 0.5),
     blush: new THREE.MeshPhysicalMaterial({ color: PAL.blush, roughness: 0.8, transparent: true, opacity: 0, depthWrite: false }),
-    cheek: clay(skinCol, 0.66),
+    cheek: clay(opts.mouthSkinColor ?? skinCol, 0.66),
   };
   M.lid.side = THREE.DoubleSide;
 
@@ -458,8 +465,8 @@ export function buildFace(opts: FaceOpts): { group: THREE.Group; set(f: FaceCont
     const LO = Array.from({ length: MOUTH_N }, () => new THREE.Vector3());
     const lipMat = clay(opts.lipColor ?? def.lip, 0.55);
     const lipProf = (s: number) => R * (0.5 + 0.5 * Math.pow(Math.sin(Math.PI * s), 0.7));
-    const upperLip = makeTube(MOUTH_N, 12, lipProf);
-    const lowerLip = makeTube(MOUTH_N, 12, (s) => lipProf(s) * 1.1);
+    const upperLip = makeTube(MOUTH_N, 12, lipProf, AX_Z, def.lipAspect, def.lipSoften);
+    const lowerLip = makeTube(MOUTH_N, 12, (s) => lipProf(s) * 1.1, AX_Z, def.lipAspect, def.lipSoften);
     mouth.add(mesh(upperLip.geo, lipMat, 'lipUpper'), mesh(lowerLip.geo, lipMat, 'lipLower'));
     const cornerGeo = new THREE.SphereGeometry(R * 0.5, 14, 10);
     const corners = [mesh(cornerGeo, lipMat, 'lipCorner'), mesh(cornerGeo, lipMat, 'lipCorner')];

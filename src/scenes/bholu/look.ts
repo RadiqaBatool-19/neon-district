@@ -9,6 +9,7 @@ export const PAL = {
   bholuD: '#3b4250', // shaded underside, hooves
   bholuMuzzle: '#b89a9e', // lighter pinkish-grey muzzle
   bholuNostril: '#5a3f45',
+  bholuLip: '#a8898d', // a shade deeper than the muzzle, so the lips grow out of it
   horn: '#efe2c4', // cream swept-back horns
   hornBase: '#c8b48c', // horn root, where the cream darkens into the skull
   hoof: '#2e3038',
