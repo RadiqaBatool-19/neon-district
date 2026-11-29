@@ -99,6 +99,13 @@ export const PAL = {
   brick: '#c08a5e',
   keekar: '#5c7a3a',
   sky: '#9fd4f0',
+  // the rooster on the roof, the film's morning cue
+  rooster: '#b5532c', // chestnut body
+  roosterHackle: '#e58d2e', // golden-orange neck hackles
+  roosterWing: '#8f3a22', // darker red-brown wing coverts
+  roosterTail: '#1f3d37', // glossy green-black sickle feathers
+  comb: '#e0262b', // red comb and wattle
+  roosterBeak: '#ebb53a', // yellow beak and legs
   sunrise: '#ffcf9a',
 };
 

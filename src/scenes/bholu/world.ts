@@ -9,10 +9,11 @@
 // Everything built once is static (merged with Batch, or instanced); update(t) sets the few things that move
 // (sky, water ripples, mist, the floating lily pads) from t alone, so a frame is a pure function of time.
 import * as THREE from 'three';
-import { Batch, clamp, lerp, mat, mergeAll, rng, sm, TAU } from '../chaiwala/util';
+import { Batch, clamp, lerp, mat, mergeAll, noise1, rng, sm, TAU } from '../chaiwala/util';
 import { PAL, canvasTex, clay } from './look';
-import { SCENES } from './score';
-import { cap, ell, geoOf, lump, mottled, sculpt, smax, smin, type Sculpt } from './characters/sculpt';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { SCENES, SFX } from './score';
+import { bez, buildJoints, cap, ell, geoOf, lump, mottled, sculpt, skinnedOf, skinWeights, smax, smin, type P3, type Sculpt, type SkinBone } from './characters/sculpt';
 
 // ============================================================================================ the pond and the land
 
@@ -20,7 +21,6 @@ import { cap, ell, geoOf, lump, mottled, sculpt, smax, smin, type Sculpt } from 
 export const POND = Object.freeze({ cx: 0, cz: -9, rx: 8, rz: 5.5 });
 /** The still water surface. */
 export const WATER_Y = -0.14;
-const SHORE_Y = -0.22;
 
 /** True when (x, z) is over the pond's water. */
 export function inPond(x: number, z: number): boolean {
@@ -38,15 +38,16 @@ export function shoreDist(x: number, z: number) {
   return Math.hypot(dx, dz) * (1 - 1 / d);
 }
 
-const BANK_XZ = [0.6, -3.35] as const; // Bholu's wallow, at the water's edge in front of the cast's spot
+const BANK_XZ = [0.6, -2.3] as const; // Bholu's wallow: dark wet mud a metre up from the water, in front of the cast's spot
 const VILLAGE = { x: -11, z: 7 };
 
 /** Ground height at (x, z): the pond bottom, the shore, the flat trodden bank, the gently rising land. */
 export function heightAt(x: number, z: number): number {
   const e = shoreDist(x, z);
-  let y = e < 0 ? SHORE_Y - 0.78 * sm(0, 3.2, -e) : SHORE_Y + 0.22 * sm(0, 1.8, e);
-  // the wallow: a soft hollow in the mud at the water's edge
-  y -= 0.07 * (1 - sm(0.3, 1.3, Math.hypot(x - BANK_XZ[0], z - BANK_XZ[1])));
+  // the waterline sits on the ellipse (inPond), give or take a few centimetres; the bottom shelves away inside
+  let y = WATER_Y - 0.04 + 0.18 * sm(-0.5, 1.6, e) - 0.75 * sm(0, 3.2, -e);
+  // the wallow: a soft hollow in the mud, wet-looking but above the water
+  y -= 0.045 * (1 - sm(0.2, 1.0, Math.hypot(x - BANK_XZ[0], z - BANK_XZ[1])));
   const r0 = Math.hypot(x, z);
   // a hand-made roll to the ground, kept off the flat spot where the cast stands
   y += 0.035 * Math.sin(x * 1.7 + z * 0.9) * Math.sin(z * 1.3 - x * 0.4) * sm(2.2, 4, r0) * sm(0.5, 1.5, e);
@@ -361,6 +362,7 @@ function buildGround(): THREE.Mesh {
       tmp.copy(K.bank).lerp(K.mud, 0.35 + 0.25 * Math.sin(x * 3.1 + z * 2.3) * Math.sin(z * 2.7));
       c.lerp(tmp, mudArea);
       c.lerp(K.mudWet, 1 - sm(0, 1.1, e));
+      c.lerp(K.mudWet, 0.75 * (1 - sm(0.4, 1.4, Math.hypot(x - BANK_XZ[0], z - BANK_XZ[1])))); // the wallow
       c.lerp(K.dust, (1 - sm(6, 9.5, Math.hypot(x - VILLAGE.x, z - VILLAGE.z))) * 0.85);
       c.lerp(K.dust, (1 - sm(2.8, 4.5, Math.hypot(x - HOUSES[3].x, z - HOUSES[3].z))) * 0.8);
       c.lerp(K.path, (1 - sm(0.3, 0.75, pathDist(x, z))) * sm(0.6, 1.4, e));
@@ -381,9 +383,13 @@ function buildGround(): THREE.Mesh {
 }
 
 function buildWater(time: { value: number }): THREE.Mesh {
-  const geo = new THREE.RingGeometry(0, 1, 72, 6);
+  // the disc reaches a little past the ellipse (under the rising shore) and fades out toward its rim, so the
+  // waterline is soft rather than a hard cut
+  const RIM = 0.35;
+  const geo = new THREE.RingGeometry(0, 1, 72, 24);
   const pos = geo.attributes.position;
-  const col = new Float32Array(pos.count * 3);
+  const col = new Float32Array(pos.count * 4);
+  const shore = POND.rx / (POND.rx + RIM);
   const deep = C('#2c8b8c');
   const edge = C('#7db58f');
   const c = new THREE.Color();
@@ -392,13 +398,14 @@ function buildWater(time: { value: number }): THREE.Mesh {
     const y = pos.getY(i);
     const rho = Math.hypot(x, y);
     c.copy(deep).lerp(edge, sm(0.55, 0.92, rho));
-    c.toArray(col, i * 3);
-    pos.setXY(i, x * (POND.rx + 1.1), y * (POND.rz + 1.1));
+    c.toArray(col, i * 4);
+    col[i * 4 + 3] = lerp(1, 0.25, sm(shore - 0.08, shore + 0.01, rho));
+    pos.setXY(i, x * (POND.rx + RIM), y * (POND.rz + RIM));
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
   geo.rotateX(-Math.PI / 2);
   geo.computeBoundingSphere();
-  const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.86 });
+  const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.88 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = time;
     sh.vertexShader = sh.vertexShader
@@ -630,7 +637,7 @@ function houseSculpt(H: House): Sculpt {
     f += 0.008 * Math.sin(x * 9.1 + z * 3.7) * Math.sin(y * 8.3 - x * 2.9);
     return smax(f, -0.1 - y, 0.05);
   };
-  return sculpt(field, [-hw - 0.35, -0.3, -hd - 0.35], [hw + 0.35, H.h + 0.55, hd + 0.35], 0.09, (x, y, z, out) => {
+  return sculpt(field, [-hw - 0.35, -0.3, -hd - 0.35], [hw + 0.35, H.h + 0.55, hd + 0.35], 0.12, (x, y, z, out) => {
     out.copy(plaster);
     if (y < 0.55) out.lerp(dado, sm(0.55, 0.45, y));
     if (y > H.h + 0.08) out.lerp(lime, 0.7);
@@ -657,8 +664,12 @@ function buildVillage(): THREE.Group {
   g.name = 'village';
   const geos: THREE.BufferGeometry[] = [];
   const b = new Batch();
-  const box = new THREE.BoxGeometry(1, 1, 1);
-  const cyl = new THREE.CylinderGeometry(1, 1, 1, 10);
+  // soft-edged primitives so the props read as clay too: a rounded box and a cylinder with rolled rims
+  const box = new RoundedBoxGeometry(1, 1, 1, 2, 0.14);
+  const cyl = new THREE.LatheGeometry(
+    ([[0, -0.5], [0.82, -0.5], [0.96, -0.46], [1, -0.36], [1, 0.36], [0.96, 0.46], [0.82, 0.5], [0, 0.5]] as const).map(([r, y]) => new THREE.Vector2(r, y)),
+    10,
+  );
   const sph = new THREE.SphereGeometry(1, 12, 8);
   const on = (base: THREE.Matrix4, ...a: Parameters<typeof mat>) => base.clone().multiply(mat(...a));
   for (const H of HOUSES) {
@@ -853,14 +864,14 @@ function buildFarTrees() {
     },
     [-2.8, -0.3, -2.8],
     [2.8, 5.4, 2.8],
-    0.34,
+    0.42,
     (x, y, z, out) => {
       if (y < 2.2 && Math.hypot(x, z) < 0.4) out.set('#6b5442');
       else out.copy(leafD).lerp(leaf, sm(2.4, 4.4, y));
       mottled(out, x, y, z, 0.1);
     },
   );
-  const n = 50;
+  const n = 40;
   const inst = new THREE.InstancedMesh(geoOf(tree), vclay(0.85, 0.15), n);
   inst.name = 'farTrees';
   const c = new THREE.Color();
@@ -920,6 +931,163 @@ function buildMist(): { group: THREE.Group; wisps: Wisp[]; mat: THREE.SpriteMate
   return { group: g, wisps, mat: m };
 }
 
+// ============================================================================================ the rooster
+
+const ROOSTER_REST: Record<string, P3> = {
+  hip: [0, 0.12, 0],
+  body: [0, 0.2, -0.02],
+  neck: [0, 0.26, 0.07],
+  head: [0, 0.35, 0.095],
+  jaw: [0, 0.358, 0.135],
+  wingL: [0.08, 0.25, 0.04],
+  wingR: [-0.08, 0.25, 0.04],
+  tail: [0, 0.24, -0.1],
+};
+const ROOSTER_PARENT: Record<string, string | null> = { hip: null, body: 'hip', neck: 'body', head: 'neck', jaw: 'head', wingL: 'body', wingR: 'body', tail: 'body' };
+const ROOSTER_BONES: SkinBone[] = [
+  { name: 'hip', a: [0, 0, 0], b: [0, 0.13, 0], r: 0.05 },
+  { name: 'body', a: [0, 0.18, -0.1], b: [0, 0.22, 0.06], r: 0.1 },
+  { name: 'neck', a: [0, 0.26, 0.07], b: [0, 0.33, 0.09], r: 0.04 },
+  { name: 'head', a: [0, 0.36, 0.09], b: [0, 0.37, 0.15], r: 0.04 },
+  { name: 'jaw', a: [0, 0.353, 0.135], b: [0, 0.351, 0.168], r: 0.012 },
+  { name: 'wingL', a: [0.085, 0.24, 0.05], b: [0.09, 0.2, -0.12], r: 0.04 },
+  { name: 'wingR', a: [-0.085, 0.24, 0.05], b: [-0.09, 0.2, -0.12], r: 0.04 },
+  { name: 'tail', a: [0, 0.24, -0.11], b: [0, 0.4, -0.3], r: 0.08 },
+];
+/** The crow, on the score's rooster SFX (scene 2b). */
+export const ROOSTER_CROW = Object.freeze({ t: SFX.rooster[0].t, d: SFX.rooster[0].d });
+
+/** The lower beak's vertices: nearer the lower beak than the upper, at the front of the face. */
+const isJaw = (x: number, y: number, z: number) =>
+  z > 0.14 && cap(x, y, z, [0, 0.351, 0.14], [0, 0.349, 0.17], 0.008, 0.002) < Math.min(0.004, cap(x, y, z, [0, 0.368, 0.14], [0, 0.357, 0.18], 0.013, 0.003));
+
+/** Sickle feathers: cubic Béziers fanned across the tail. */
+const FEATHERS: P3[][] = [-2, -1, 0, 1, 2].map((i) => [
+  [i * 0.012, 0.24, -0.1],
+  [i * 0.02, 0.43 - Math.abs(i) * 0.02, -0.15],
+  [i * 0.03, 0.47 - Math.abs(i) * 0.03, -0.27],
+  [i * 0.034, 0.32 - Math.abs(i) * 0.015, -0.33 + Math.abs(i) * 0.02],
+]);
+const FEATHER_SEGS: [P3, P3, number, number][] = FEATHERS.flatMap((f) => {
+  const out: [P3, P3, number, number][] = [];
+  for (let k = 0; k < 6; k++) {
+    const a = bez(f, k / 6);
+    const b = bez(f, (k + 1) / 6);
+    out.push([[a.x, a.y, a.z], [b.x, b.y, b.z], 0.019 - k * 0.0016, 0.019 - (k + 1) * 0.0016]);
+  }
+  return out;
+});
+
+/** Each part's distance at a point (the field is their smooth union; paint picks the nearest). */
+function roosterParts(x: number, y: number, z: number) {
+  const ax = Math.abs(x);
+  let tail = Infinity;
+  for (const [a, b, ra, rb] of FEATHER_SEGS) tail = Math.min(tail, cap(x, y, z, a, b, ra, rb));
+  return {
+    body: smin(ell(x, y, z, 0, 0.21, -0.02, 0.095, 0.085, 0.135), ell(x, y, z, 0, 0.225, 0.06, 0.08, 0.085, 0.075), 0.04),
+    neck: cap(x, y, z, [0, 0.25, 0.065], [0, 0.34, 0.09], 0.05, 0.034),
+    head: ell(x, y, z, 0, 0.372, 0.1, 0.043, 0.046, 0.05),
+    comb: Math.min(
+      ell(x, y, z, 0, 0.42, 0.13, 0.01, 0.026, 0.018),
+      ell(x, y, z, 0, 0.43, 0.1, 0.011, 0.032, 0.02),
+      ell(x, y, z, 0, 0.42, 0.07, 0.01, 0.026, 0.018),
+    ),
+    wattle: ell(ax, y, z, 0.01, 0.33, 0.135, 0.013, 0.026, 0.013),
+    beak: Math.min(cap(x, y, z, [0, 0.368, 0.14], [0, 0.357, 0.18], 0.013, 0.003), cap(x, y, z, [0, 0.351, 0.14], [0, 0.349, 0.17], 0.008, 0.002)),
+    wing: ell(ax, y, z, 0.083, 0.22, -0.03, 0.028, 0.06, 0.11),
+    tail,
+    leg: Math.min(
+      cap(ax, y, z, [0.035, 0.0, 0.005], [0.035, 0.14, -0.01], 0.011, 0.013),
+      cap(ax, y, z, [0.035, 0.005, 0.005], [0.04, 0.005, 0.06], 0.006, 0.005),
+      cap(ax, y, z, [0.035, 0.005, 0.005], [0.07, 0.005, 0.04], 0.006, 0.005),
+      cap(ax, y, z, [0.035, 0.005, 0.005], [0.03, 0.005, -0.035], 0.006, 0.005),
+    ),
+  };
+}
+
+function buildRooster(): { group: THREE.Group; pose(t: number): void } {
+  const col: Record<string, THREE.Color> = {
+    body: C(PAL.rooster),
+    neck: C(PAL.roosterHackle),
+    head: C(PAL.roosterHackle),
+    comb: C(PAL.comb),
+    wattle: C(PAL.comb),
+    beak: C(PAL.roosterBeak),
+    wing: C(PAL.roosterWing),
+    tail: C(PAL.roosterTail),
+    leg: C(PAL.roosterBeak),
+  };
+  const s = sculpt(
+    (x, y, z) => {
+      const p = roosterParts(x, y, z);
+      let f = smin(p.body, p.neck, 0.03);
+      f = smin(f, p.head, 0.025);
+      f = smin(f, p.wing, 0.015);
+      f = smin(f, p.tail, 0.02);
+      f = smin(f, p.leg, 0.012);
+      f = Math.min(f, p.comb, p.wattle, p.beak);
+      return smax(f, -0.002 - y, 0.004);
+    },
+    [-0.16, -0.03, -0.4],
+    [0.16, 0.5, 0.22],
+    0.013,
+    (x, y, z, out) => {
+      const p = roosterParts(x, y, z) as Record<string, number>;
+      let best = 'body';
+      for (const k of Object.keys(p)) if (p[k] < p[best]) best = k;
+      out.copy(col[best]);
+      if (best === 'body' && y > 0.24 && z > 0.02) out.lerp(col.neck, 0.6); // hackles fall over the shoulders
+      if (best === 'tail') out.lerp(C('#3d6b4e'), 0.35 * (0.5 + 0.5 * Math.sin(z * 60)));
+      // a round dark eye with an orange ring and a catch-light
+      const ex = Math.abs(x) - 0.036;
+      const de = Math.hypot(ex, y - 0.378, z - 0.112);
+      if (best === 'head' && de < 0.015) {
+        out.set(de < 0.0095 ? PAL.pupil : '#e8892a');
+        if (Math.hypot(ex, y - 0.382, z - 0.116) < 0.0035) out.set(PAL.eyeWhite);
+      }
+      mottled(out, x * 8, y * 8, z * 8, 0.05);
+    },
+  );
+  const sk = { ...s, ...skinWeights(s.pos, ROOSTER_BONES, (b, x, y, z) => {
+    if (b.name === 'jaw') return isJaw(x, y, z);
+    if (isJaw(x, y, z)) return false;
+    if (b.name === 'wingL') return x > 0.05;
+    if (b.name === 'wingR') return x < -0.05;
+    if (b.name === 'tail') return z < -0.08;
+    if (b.name === 'hip') return y < 0.14;
+    return true;
+  }) };
+  const group = new THREE.Group();
+  group.name = 'rooster';
+  const rig = new THREE.Group();
+  group.add(rig);
+  const J = buildJoints(rig, ROOSTER_REST, ROOSTER_PARENT, true);
+  skinnedOf(sk, vclay(0.55, 0.35), ROOSTER_BONES, J, rig, 'roosterBody');
+  const R0 = PLACES.roosterRoof;
+  group.position.copy(R0);
+  group.rotation.y = Math.atan2(-R0.x, -R0.z) - 0.5; // three-quarters to the pond and the sunrise
+  group.scale.setScalar(1.5);
+
+  function pose(t: number) {
+    const { t: T0, d: D } = ROOSTER_CROW;
+    const k = sm(T0 - 0.35, T0 + 0.05, t) * (1 - sm(T0 + D - 0.3, T0 + D + 0.4, t));
+    const flap = sm(T0 - 0.35, T0 - 0.1, t) * (1 - sm(T0, T0 + 0.35, t));
+    const idle = 1 - k;
+    const peck = Math.pow(Math.max(0, Math.sin(t * 1.7)), 6);
+    J.body.rotation.set(-0.28 * k, 0, 0);
+    J.body.scale.setScalar(1 + 0.07 * k);
+    J.neck.rotation.set(-0.55 * k + 0.12 * idle * peck, 0, 0);
+    J.head.rotation.set(-0.35 * k + 0.3 * idle * peck, 0.5 * idle * noise1(t * 0.45, 3), 0);
+    J.jaw.rotation.set(0.6 * k * (0.75 + 0.25 * Math.sin((t - T0) * 18)), 0, 0);
+    const wing = 0.35 * k + 0.25 * flap * Math.sin(t * 22);
+    J.wingL.rotation.set(0, 0, wing);
+    J.wingR.rotation.set(0, 0, -wing);
+    J.tail.rotation.set(-0.12 * k, 0, 0);
+  }
+  pose(0);
+  return { group, pose };
+}
+
 // ============================================================================================ the world
 
 export interface World {
@@ -957,6 +1125,8 @@ export function buildWorld(): World {
   group.add(buildFarTrees());
   const mist = buildMist();
   group.add(mist.group);
+  const rooster = buildRooster();
+  group.add(rooster.group);
 
   function update(t: number) {
     time.value = t;
@@ -975,6 +1145,7 @@ export function buildWorld(): World {
       lilies.pads.setMatrixAt(i, compose(p.x, y, p.z, 0, r, 0, p.s));
     }
     lilies.pads.instanceMatrix.needsUpdate = true;
+    rooster.pose(t);
 
     // mist drifts slowly and thins out as the sun climbs
     mist.group.visible = d.mist > 0.01;
