@@ -24,12 +24,12 @@ Last updated: 2026-11-30 · Branch: `feat/bholu-film` (pushed to origin)
 | 12 | Act 1: scenes 1–4 | ✅ Done, review approved after 1 fix round | `b04d5b2`, `75b4ed8` |
 | 13 | Act 2: scenes 5–8 | ✅ Done (redone from the plan on 2026-11-30; the interrupted edits from the other machine were never pushed). Tests, typecheck, build green; visual review of 5a–8c done and reframed. | see `git log` |
 | 14 | Act 3: scenes 9–12 | ✅ Done 2026-11-30. Tests, typecheck, build green; visual review of 9a–12d done and reframed. | see `git log` |
-| 15 | Overlay: karaoke, bubbles, cards | ⏳ | |
+| 15 | Overlay: karaoke, bubbles, cards | ✅ Done 2026-11-30. Checked over real frames (1c, 2a, 3a, 4a, 5b, 7d, 8b, 12c, 12d) with Baloo 2 loaded. | see `git log` |
 | 16 | Player page, route, navigation | ⏳ | |
 | 17 | MP4 export (+ separate WebM) | ⏳ | |
 | 18 | Docs and final check | ⏳ | |
 
-**Next step:** Task 15 (Overlay: karaoke, bubbles, cards). No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
+**Next step:** Task 16 (player page, route, navigation). No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
 
 **Carry to Task 11:**
 - map scene 1 and the 2a rewind to scene 4's time for `dayAt`
@@ -38,6 +38,10 @@ Last updated: 2026-11-30 · Branch: `feat/bholu-film` (pushed to origin)
 - feed every `FxAnchors` field every frame, including `munniPos` and `toolTip` (the tip of Mithu's tool in scene 5)
 - `FX.update(t, a, fxTimeFor)`
 - the geyser base is `PLACES.pondSwim`
+
+**From Task 15 (for 16–17):**
+- `overlay.ts` exports `FONT_STACK`, `fontsReady(timeoutMs = 3000)` (injects the Baloo 2 stylesheet, waits for it, resolves false on timeout), `overlayState(t)` and `drawOverlay(ctx, state, heads, w, h)`. Heads must come from a render at the same aspect as the canvas being drawn (the engine's `heads()` after `render(t)`).
+- The title and end cards both sit in the lower third (no karaoke plays under them, test-guarded); "Earlier that morning…" is a lower-third caption.
 
 **From Task 14 (for 15–18):**
 - `Track.cut` (tracks.ts): a track starting on a picture cut snaps in with no crossfade. Act 3 uses it at B(46), B(54), B(57) to move the cast to the row (`PLACES.rowFacingCam`).
