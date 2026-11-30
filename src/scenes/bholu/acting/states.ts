@@ -424,6 +424,15 @@ const BHOLU: Record<string, StateFn> = {
     const ph = (l / (p.stride ?? 1.4)) * TAU;
     return pose(p, swimJoints(ph), { mouth: { smile: 0.4 }, ...blinkFace(l, 0.9), browUp: 0.2 }, lin(l, d), [0, -(p.depth ?? 0.6) + 0.015 * Math.sin(2 * ph), 0], 0.04 * Math.sin(ph));
   },
+  watch_nose: (l, _d, p) => {
+    // (Task 14, scene 12b) standing, cross-eyed at the fly on his nose, chin tucked a little, holding still
+    const k = sm(0, 0.4, l);
+    return pose(
+      p,
+      add(scale({ head: [0.16, 0, 0], neck: [0.05, 0, 0], earL: [0, 0, 0.2], earR: [0, 0, -0.2] }, k), { spine2: [0.006 * Math.sin(l * 2.1), 0, 0] }),
+      { cross: k, lookY: -0.55 * k, eyeOpenL: 1.1, eyeOpenR: 1.1, browL: 0.45 * k, browR: 0.45 * k, browUp: 0.5 * k, mouth: { o: 0.5 * k, smile: 0.3 }, mouthOpen: 0.06 * k, blush: 0.2 },
+    );
+  },
   sit: (l, _d, p) => pose(p, add(SIT_POSE.joints, breathB(l)), { mouth: { smile: 0.4 }, ...blinkFace(l), browUp: 0.15 }, 0, sitRoot),
   pick_up: (l, d, p) => {
     // sitting: reach down for the brush, then bring it up in front of his chest
@@ -606,9 +615,10 @@ const MUNNI: Record<string, StateFn> = {
   },
   // beyond the spec list: the prop moments
   give: (l, _d, p) => {
-    // holds the right hand out (handing Bholu the brush, the cup)
+    // holds the right hand out (handing Bholu the brush, the cup); p.left 1 (Task 14): the left hand instead
     const k = sm(0, 0.5, l);
-    return pose(p, add(breathM(l), ARMS_DOWN, scale({ armR_upper: [-1.2, -0.2, 0.05], armR_lower: [-0.25, 0, 0], spine: [0.08, 0, 0], head: [0.05, 0, 0] }, k)), { mouth: { smile: 1 }, browUp: 0.4, ...blinkFace(l, 1, 0.4) });
+    const reach: J = p.left ? { armL_upper: [-1.2, 0.2, -0.05], armL_lower: [-0.25, 0, 0] } : { armR_upper: [-1.2, -0.2, 0.05], armR_lower: [-0.25, 0, 0] };
+    return pose(p, add(breathM(l), ARMS_DOWN, scale({ ...reach, spine: [0.08, 0, 0], head: [0.05, 0, 0] }, k)), { mouth: { smile: 1 }, browUp: 0.4, ...blinkFace(l, 1, 0.4) });
   },
   squeeze: (l, d, p) => {
     // both hands in front of her: the tube in the left, squeezed on p.at (a fraction of dur)
@@ -753,6 +763,12 @@ const MITHU: Record<string, StateFn> = {
       lin(l, d),
       [0, up, 0],
     );
+  },
+  flinch: (l, _d, p) => {
+    // (Task 14, scene 12a) wings up over his face against the stink that never comes, peeking
+    const k = sm(0, 0.25, l);
+    const peek = sm(0.8, 1.4, l);
+    return pose(p, add(breathP(l), wings(0.6 * k, 0.9 * k * (1 - 0.5 * peek)), { body: [-0.3 * k, 0, 0], head: [0.2 * k, 0, -0.1 * k] }), { eyeOpenL: 0.1 + 0.6 * peek, eyeOpenR: 0.1, browL: 0.6, browR: 0.6, browUp: -0.2, mouth: { ew: 0.8 }, squash: 0.2 * k });
   },
   tap_foot: (l, _d, p) => {
     // impatient: wings on his hips, one foot tapping on the beat

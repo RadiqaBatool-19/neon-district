@@ -23,13 +23,13 @@ Last updated: 2026-11-30 · Branch: `feat/bholu-film` (pushed to origin)
 | 11 | Film camera, time mapping, rewind, full engine (with performer culling) | ✅ Done, review approved after 1 fix round | `b97b4d2`, `9f17f15` |
 | 12 | Act 1: scenes 1–4 | ✅ Done, review approved after 1 fix round | `b04d5b2`, `75b4ed8` |
 | 13 | Act 2: scenes 5–8 | ✅ Done (redone from the plan on 2026-11-30; the interrupted edits from the other machine were never pushed). Tests, typecheck, build green; visual review of 5a–8c done and reframed. | see `git log` |
-| 14 | Act 3: scenes 9–12 | ⏳ | |
+| 14 | Act 3: scenes 9–12 | ✅ Done 2026-11-30. Tests, typecheck, build green; visual review of 9a–12d done and reframed. | see `git log` |
 | 15 | Overlay: karaoke, bubbles, cards | ⏳ | |
 | 16 | Player page, route, navigation | ⏳ | |
 | 17 | MP4 export (+ separate WebM) | ⏳ | |
 | 18 | Docs and final check | ⏳ | |
 
-**Next step:** Task 14 (Act 3: scenes 9–12). No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
+**Next step:** Task 15 (Overlay: karaoke, bubbles, cards). No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
 
 **Carry to Task 11:**
 - map scene 1 and the 2a rewind to scene 4's time for `dayAt`
@@ -38,6 +38,13 @@ Last updated: 2026-11-30 · Branch: `feat/bholu-film` (pushed to origin)
 - feed every `FxAnchors` field every frame, including `munniPos` and `toolTip` (the tip of Mithu's tool in scene 5)
 - `FX.update(t, a, fxTimeFor)`
 - the geyser base is `PLACES.pondSwim`
+
+**From Task 14 (for 15–18):**
+- `Track.cut` (tracks.ts): a track starting on a picture cut snaps in with no crossfade. Act 3 uses it at B(46), B(54), B(57) to move the cast to the row (`PLACES.rowFacingCam`).
+- `anchorWorld(who, anchor, t)` is exported from `acting/tracks.ts` (builds its own cast once, no renderer).
+- New face control `cross` (0 … 1, both pupils inward), used by Bholu's `watch_nose` in 12b.
+- `PERK_T = B(58, 2)` in `world.ts` was checked and kept: it lands on the first returning duck's quack.
+- 12c is a close shot on Mithu, on the ground on the row's right; the overlay's sun / moon / timer icons go with that bubble. 12d is Bholu and Munni leaning in, centre-left of frame; the end card should leave them visible.
 
 **Carry to Task 14 (from Task 13):**
 - Act 2 ends with Bholu sitting on the wallow (`PLACES.bankMud`, ry −0.3) holding the brush (`hoofGripR`); Munni at `ground(-0.8, -1.15)` with ry `1.35 + 2π` (her headings in 6d–8 carry +2π so consecutive tracks never jump > π; crossfades turn the short way anyway); Mithu on the bank at `TAP` (`acting/act2.ts`), ry −2.0. Tube, paste, datun, feather and mirror are hidden at the end of scene 8.

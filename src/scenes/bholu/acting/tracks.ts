@@ -17,7 +17,13 @@
 //   overlaid on his pose after blending, so a crossfade can never change them.
 import { sm } from '../../chaiwala/util';
 import { blendPose, type Pose } from '../characters/character';
+import * as THREE from 'three';
 import { STATES, clonePose, type Who } from './states';
+import type { Character } from '../characters/character';
+import { buildBholu } from '../characters/bholu';
+import { buildMunni } from '../characters/munni';
+import { buildMithu } from '../characters/mithu';
+import { buildDuck, buildFly, buildFrog } from '../characters/critters';
 
 export type { Who, StateFn } from './states';
 
@@ -27,6 +33,8 @@ export interface Track {
   t0: number;
   t1: number;
   p?: Record<string, number>;
+  /** (Task 14) The track starts on a picture cut: it snaps in with no crossfade (a new place, a new posture). */
+  cut?: boolean;
 }
 
 /** Crossfade into each track, seconds. */
@@ -81,7 +89,7 @@ function trackPose(list: Track[], i: number, t: number): Pose {
   const dur = tr.t1 - tr.t0;
   const local = Math.min(Math.max(0, t - tr.t0), dur);
   const own = STATES[tr.who][tr.state](local, dur, tr.p ?? EMPTY);
-  if (i > 0 && t < tr.t0 + FADE && t >= tr.t0) {
+  if (i > 0 && !tr.cut && t < tr.t0 + FADE && t >= tr.t0) {
     const k = sm(0, 1, (t - tr.t0) / FADE);
     return blendPose(trackPose(list, i - 1, t), own, k);
   }
@@ -180,4 +188,20 @@ export function placementAcross(who: Who, t0: number, dt = 1 / 240): { maxSpeed:
     prev = r;
   }
   return { maxSpeed, maxTurn };
+}
+
+let CAST: Record<Who, Character> | null = null;
+
+/**
+ * (Task 14) The world position of `who`'s anchor (or joint) at film time t: builds the cast once (no renderer),
+ * applies poseAt(who, t) and reads the anchor. For tests and for act files that stage one performer on another.
+ */
+export function anchorWorld(who: Who, anchor: string, t: number): THREE.Vector3 {
+  if (!CAST) CAST = { bholu: buildBholu(), munni: buildMunni(), mithu: buildMithu(), fly: buildFly(), duck0: buildDuck(0), duck1: buildDuck(1), duck2: buildDuck(2), frog: buildFrog() };
+  const ch = CAST[who];
+  ch.apply(poseAt(who, t));
+  ch.root.updateMatrixWorld(true);
+  const a = ch.anchors[anchor] ?? ch.joints[anchor];
+  if (!a) throw new Error(`anchorWorld: ${who} has no anchor ${anchor}`);
+  return a.getWorldPosition(new THREE.Vector3());
 }

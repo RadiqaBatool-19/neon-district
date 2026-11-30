@@ -766,7 +766,8 @@ export function buildFace(opts: FaceOpts): { group: THREE.Group; set(f: FaceCont
       e.upper.rotation.set(LID_EDGE - upperEdge, 0, 0);
       const lowerEdge = lerp(-0.22, -0.75 + 0.32 * smileW, clamp(open)); // smiles push the lower lid up
       e.lower.rotation.set(-LID_EDGE - lowerEdge, 0, 0);
-      e.look.rotation.set(-clamp(f.lookY, -1, 1) * 0.45, clamp(f.lookX, -1, 1) * 0.55, 0);
+      // cross: each pupil turns toward the nose (the left eye, +X, turns toward −X)
+      e.look.rotation.set(-clamp(f.lookY, -1, 1) * 0.45, clamp(f.lookX, -1, 1) * 0.55 - e.side * clamp(f.cross ?? 0) * 0.5, 0);
       e.iris.visible = xe < 0.5;
       e.sparks.visible = xe < 0.5;
       e.x.visible = xe > 0.01;

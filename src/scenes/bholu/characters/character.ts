@@ -15,6 +15,7 @@ export type MouthShape = 'neutral' | 'smile' | 'grin' | 'o' | 'ew' | 'yawn' | 'w
  * - squash -1 stretched … 1 squashed
  * - teethClean (front) and backTeethClean (back) 0 dirty … 1 bright white, independent
  * - xEyes 0 … 1 fainted X-eyes (the fly)
+ * - cross 0 … 1 cross-eyed: both pupils turn inward (Task 14: Bholu watching the fly on his nose)
  */
 export interface FaceControls {
   eyeOpenL: number;
@@ -32,6 +33,7 @@ export interface FaceControls {
   teethClean: number;
   backTeethClean: number;
   xEyes?: number;
+  cross?: number;
 }
 
 export const NEUTRAL_FACE: FaceControls = Object.freeze({
@@ -50,6 +52,7 @@ export const NEUTRAL_FACE: FaceControls = Object.freeze({
   teethClean: 1,
   backTeethClean: 1,
   xEyes: 0,
+  cross: 0,
 }) as FaceControls;
 
 export type Vec3 = [number, number, number];
