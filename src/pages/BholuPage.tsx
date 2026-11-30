@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Maximize2, Mic, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Download, Film, Maximize2, Mic, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { SiteNav } from '../components/shared/SiteNav';
 import { FailureScreen } from '../components/shared/ErrorBoundary';
 import { isTypingTarget, isWebGL2Available } from '../utils/webgl';
@@ -10,6 +10,7 @@ type ShowcaseMod = typeof import('../scenes/bholu/showcase');
 type OverlayMod = typeof import('../scenes/bholu/overlay');
 type AudioMod = typeof import('../scenes/bholu/audio');
 type ScoreMod = typeof import('../scenes/bholu/score');
+type ExportMod = typeof import('../scenes/bholu/export');
 type Engine = Awaited<ReturnType<EngineMod['createEngine']>>;
 type FilmAudio = InstanceType<AudioMod['FilmAudio']>;
 type Stems = Awaited<ReturnType<AudioMod['renderStems']>>;
@@ -44,6 +45,16 @@ interface Mods {
   audio: AudioMod;
   score: ScoreMod;
 }
+interface ExportUi {
+  open: boolean;
+  /** 'mp4' or 'webm' while one runs */
+  busy: '' | 'mp4' | 'webm';
+  k: number;
+  eta: number;
+  from: string;
+  to: string;
+  msg: string;
+}
 
 function FilmPlayer() {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -57,6 +68,13 @@ function FilmPlayer() {
   const barRef = useRef<HTMLDivElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
   const startAt = useRef(0);
+  const resizeRef = useRef<(() => void) | null>(null);
+  const exporting = useRef(false);
+  const exportAbort = useRef<AbortController | null>(null);
+  const exportSession = useRef<InstanceType<ExportMod['ExportSession']> | null>(null);
+  const [mp4, setMp4] = useState<{ ok: boolean; reason: string } | null>(null);
+  const [webm, setWebm] = useState(false);
+  const [ex, setEx] = useState<ExportUi>({ open: false, busy: '', k: 0, eta: 0, from: '0', to: '165', msg: '' });
 
   const [phase, setPhase] = useState<Phase>('loading');
   const [progress, setProgress] = useState({ k: 0, label: 'Preparing' });
@@ -66,6 +84,84 @@ function FilmPlayer() {
   const [idle, setIdle] = useState(false);
   const [scene, setScene] = useState(1);
   const [note, setNote] = useState('');
+
+  // ---- export (spec §10): composite picture + overlay at 1920×1080, frame by frame (MP4) or in real time (WebM) ----
+  const runExport = async (kind: 'mp4' | 'webm', o: { range?: { t0: number; t1: number }; memory?: boolean } = {}): Promise<Blob | 'saved' | null> => {
+    const engine = engineRef.current;
+    const audio = audioRef.current;
+    const mods = modsRef.current;
+    const stems = stemsRef.current;
+    if (!engine || !audio || !mods || !stems || exporting.current) return null;
+    const exp = await import('../scenes/bholu/export');
+    const W = exp.WIDTH;
+    const H = exp.HEIGHT;
+    const comp = document.createElement('canvas');
+    comp.width = W;
+    comp.height = H;
+    const cx = comp.getContext('2d')!;
+    const webgl = canvasRef.current!;
+    const drawFrame = (t: number) => {
+      engine.render(t);
+      const heads = engine.heads();
+      cx.drawImage(webgl, 0, 0, W, H);
+      mods.overlay.drawOverlay(cx, mods.overlay.overlayState(t), heads, W, H);
+      return comp;
+    };
+    if (audio.playing) audio.pause();
+    setPlaying(false);
+    exporting.current = true;
+    const pr = mods.engine.pixelRatio();
+    engine.resize(W / pr, H / pr);
+    const ac = new AbortController();
+    exportAbort.current = ac;
+    setEx((e) => ({ ...e, busy: kind, k: 0, eta: 0, msg: '' }));
+    try {
+      if (kind === 'webm') {
+        const blob = await exp.exportWebmRealtime({ canvas: comp, draw: drawFrame, mix: audio.mixed(), SR: stems.SR, signal: ac.signal, onProgress: (k) => setEx((e) => ({ ...e, k })) });
+        save(blob, 'bholu-big-stinky-yawn.webm');
+        setEx((e) => ({ ...e, msg: 'WebM saved to your downloads.' }));
+        return blob;
+      }
+      if (!exportSession.current) {
+        exportSession.current = new exp.ExportSession({
+          renderFrame: drawFrame,
+          audio: () => ({ mix: audio.mixed(), SR: stems.SR }),
+          support: () => exp.checkMp4Support(),
+          makeTarget: () => exp.defaultTarget({ memory: memoryRef.current }),
+          fontsReady: () => mods.overlay.fontsReady(),
+          ...exp.browserCodecs,
+        });
+      }
+      memoryRef.current = !!o.memory;
+      const out = await exportSession.current.run({ range: o.range, signal: ac.signal, onProgress: (k, eta) => setEx((e) => ({ ...e, k, eta })) });
+      if (out === 'saved') setEx((e) => ({ ...e, msg: 'MP4 saved.' }));
+      else if (!o.memory) {
+        save(out, 'bholu-big-stinky-yawn.mp4');
+        setEx((e) => ({ ...e, msg: 'MP4 saved to your downloads.' }));
+      } else setEx((e) => ({ ...e, msg: 'MP4 ready.' }));
+      return out;
+    } catch (e) {
+      const cancelled = e instanceof DOMException && e.name === 'AbortError';
+      if (!cancelled) console.error(e);
+      setEx((x) => ({ ...x, msg: cancelled ? 'Export cancelled.' : `Export failed: ${e instanceof Error ? e.message : String(e)}` }));
+      if (!cancelled && o.memory) throw e;
+      return null;
+    } finally {
+      exporting.current = false;
+      exportAbort.current = null;
+      resizeRef.current?.();
+      setEx((x) => ({ ...x, busy: '' }));
+    }
+  };
+  const memoryRef = useRef(false);
+  const save = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
 
   // ---- load the engine, the soundtrack and the font together ----
   useEffect(() => {
@@ -130,6 +226,7 @@ function FilmPlayer() {
           dirty.current = true;
         };
         onResize();
+        resizeRef.current = onResize;
         window.addEventListener('resize', onResize);
         // a hidden tab pauses the film (the picture and the sound stop together)
         onVis = () => {
@@ -146,6 +243,7 @@ function FilmPlayer() {
         const loop = () => {
           raf = requestAnimationFrame(loop);
           const t = audio.time();
+          if (exporting.current) return; // the export owns the canvases
           if (audio.playing || dirty.current) {
             draw(t);
             dirty.current = false;
@@ -177,7 +275,15 @@ function FilmPlayer() {
           for (let i = 0; i < px.length; i++) hsh = Math.imul(hsh ^ px[i], 0x01000193);
           return (hsh >>> 0).toString(16).padStart(8, '0');
         };
-        (window as unknown as { __bholu?: unknown }).__bholu = { engine, audio, capture, frameHash };
+        (window as unknown as { __bholu?: unknown }).__bholu = { engine, audio, capture, frameHash, exportMp4: (o: { range?: { t0: number; t1: number }; memory?: boolean } = {}) => runExport('mp4', o) };
+        // can this browser export the MP4 (and record WebM)? The buttons say so before anyone clicks.
+        void import('../scenes/bholu/export').then(async (m) => {
+          const sup = await m.checkMp4Support();
+          if (alive) {
+            setMp4({ ok: sup.ok, reason: sup.ok ? '' : sup.reason });
+            setWebm(m.canRecordWebm());
+          }
+        });
       } catch (e) {
         console.error(e);
         if (alive) {
@@ -188,6 +294,7 @@ function FilmPlayer() {
     })();
     return () => {
       alive = false;
+      exportAbort.current?.abort();
       cancelAnimationFrame(raf);
       if (onResize) window.removeEventListener('resize', onResize);
       if (onVis) document.removeEventListener('visibilitychange', onVis);
@@ -403,6 +510,9 @@ function FilmPlayer() {
             <button type="button" className="bh-tool" onClick={() => void downloadGuide()} title="A WAV of the melody and a count-in click, for a singer to record to">
               <Download size={15} /> Guide track
             </button>
+            <button type="button" className={`bh-tool${ex.open ? ' is-on' : ''}`} onClick={() => setEx((e) => ({ ...e, open: !e.open }))} aria-expanded={ex.open} title="Export the film as a video file">
+              <Film size={15} /> Export
+            </button>
             <button type="button" className="bh-icon" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} title="M">
               {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
@@ -436,6 +546,60 @@ function FilmPlayer() {
               <div ref={barRef} className="bh-timeline__fill" />
             </div>
           </div>
+          {ex.open && (
+            <div className="bh-export" role="group" aria-label="Export">
+              {ex.busy ? (
+                <>
+                  <div className="bh-export__progress" aria-live="polite">
+                    <div className="bh-progress">
+                      <span style={{ transform: `scaleX(${Math.max(0.01, ex.k)})` }} />
+                    </div>
+                    <span>
+                      {ex.busy === 'mp4' ? 'Rendering MP4' : 'Recording WebM'} {Math.round(ex.k * 100)}%{ex.busy === 'mp4' && ex.k > 0.01 ? ` · about ${fmt(ex.eta)} left` : ''}
+                    </span>
+                  </div>
+                  <button type="button" className="bh-tool" onClick={() => exportAbort.current?.abort()}>
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <>
+                  <label className="bh-export__field">
+                    From <input type="number" min={0} max={165} step={0.5} value={ex.from} onChange={(e) => setEx((x) => ({ ...x, from: e.target.value }))} /> s
+                  </label>
+                  <label className="bh-export__field">
+                    to <input type="number" min={0} max={165} step={0.5} value={ex.to} onChange={(e) => setEx((x) => ({ ...x, to: e.target.value }))} /> s
+                  </label>
+                  <button
+                    type="button"
+                    className="bh-btn bh-btn--primary bh-btn--small"
+                    disabled={!mp4?.ok}
+                    title={mp4 && !mp4.ok ? mp4.reason : '1920×1080, 30 fps, H.264 + AAC, rendered frame by frame (no dropped frames)'}
+                    onClick={() => {
+                      const t0 = Math.max(0, Number(ex.from) || 0);
+                      const t1 = Math.min(165, Number(ex.to) || 165);
+                      void runExport('mp4', t0 > 0 || t1 < 165 ? { range: { t0, t1: Math.max(t1, t0 + 1 / 30) } } : {});
+                    }}
+                  >
+                    Export MP4
+                  </button>
+                  <button type="button" className="bh-tool" disabled={!webm} onClick={() => void runExport('webm')} title="Records the whole film in real time with MediaRecorder; a slow machine may drop frames">
+                    Export WebM (real-time)
+                  </button>
+                  <span className="bh-export__hint">
+                    {mp4 === null
+                      ? 'Checking the video encoder…'
+                      : !mp4.ok
+                        ? mp4.reason
+                        : (typeof window !== 'undefined' && 'showSaveFilePicker' in window)
+                          ? 'MP4 streams straight to a file you choose. WebM records in real time and may drop frames on a slow machine.'
+                          : 'MP4 is built in memory (about 150–250 MB for the whole film). WebM records in real time and may drop frames on a slow machine.'}
+                  </span>
+                </>
+              )}
+              {ex.msg && <span className="bh-export__msg">{ex.msg}</span>}
+            </div>
+          )}
           {note && (
             <div className="bh-note" role="status">
               {note}

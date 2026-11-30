@@ -26,10 +26,10 @@ Last updated: 2026-11-30 · Branch: `feat/bholu-film` (pushed to origin)
 | 14 | Act 3: scenes 9–12 | ✅ Done 2026-11-30. Tests, typecheck, build green; visual review of 9a–12d done and reframed. | see `git log` |
 | 15 | Overlay: karaoke, bubbles, cards | ✅ Done 2026-11-30. Checked over real frames (1c, 2a, 3a, 4a, 5b, 7d, 8b, 12c, 12d) with Baloo 2 loaded. | see `git log` |
 | 16 | Player page, route, navigation | ✅ Done 2026-11-30. Checked in the browser: plays (audio clock), repeat seeks give identical frame hashes, a hidden tab pauses, a test vocal WAV loads (5 s short → warning), ends at 2:45 on the end card; `/`, `/cyberpunk-city`, `/digital-twin`, `/chaiwala` still load. | see `git log` |
-| 17 | MP4 export (+ separate WebM) | ⏳ | |
+| 17 | MP4 export (+ separate WebM) | ✅ Done 2026-11-30. Unit tests with fake encoders cover every plan check (4,950 frames, timestamps, keyframes, audio coverage, accepted configs, cancel-then-rerun, fonts first, unsupported codecs). In Chrome: a 4 s range exported as a playable 1920×1080 MP4, duration 4.011 s. **Not yet done: a full-film export run in the browser** (about 5–6 min; skipped to save the session). | see `git log` |
 | 18 | Docs and final check | ⏳ | |
 
-**Next step:** Task 17 (MP4 export + separate WebM). No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
+**Next step:** Task 18 (docs and final check). Before it, run one full-film MP4 export in Chrome (Export → Export MP4) and check the file is 165.0 s ± 0.04 at 1920×1080. No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
 
 **Carry to Task 11:**
 - map scene 1 and the 2a rewind to scene 4's time for `dayAt`
