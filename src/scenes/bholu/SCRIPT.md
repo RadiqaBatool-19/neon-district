@@ -20,6 +20,11 @@ Keep the recording aligned to the start: 0:00 in your file is 0:00 in the film. 
 
 ---
 
+## What's recorded so far
+
+- **Spoken lines: done.** All ten are voiced (ElevenLabs, one voice per character), in `public/bholu/vocals/`. The film loads them at start-up as its vocal track. The cue sheet with each line's exact time is `src/scenes/bholu/vocals.ts`.
+- **Sung lines: not recorded yet.** The flute plays the melody and the karaoke captions show the words, so the film works as a sing-along without them. If you record the song later, load the whole take (song and dialogue together) with **Vocals…**. It replaces the built-in voices, so the take must include the dialogue too, or it must be added to `vocals.ts`. Then drop the 0:45 repeat of Munni's line, which would sit on the sung line "The stinkiest yawn…".
+
 ## Sung lines (lyrics)
 
 The sung lines are your melody line. Each lyric line lasts 2 bars (5 s), except in scene 10, where each line gets 1 bar (2.5 s).

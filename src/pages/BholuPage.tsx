@@ -201,6 +201,11 @@ function FilmPlayer() {
         const audio = new audioMod.FilmAudio(stems);
         audioRef.current = audio;
         const DUR = scoreMod.DUR;
+        // the built-in voices (Munni, Bholu, Mithu) on the vocal slot; "Vocals…" can replace them
+        setProgress({ k: 0.98, label: 'Warming up the voices' });
+        const voices = await (await import('../scenes/bholu/vocals')).loadBuiltInVocals(stems.SR, DUR);
+        if (!alive) return;
+        if (voices) audio.setVocals(voices);
         startAt.current = Math.min(DUR - 0.01, Math.max(0, Number(params().get('t')) || 0));
         audio.seek(startAt.current);
 
