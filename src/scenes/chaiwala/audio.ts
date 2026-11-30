@@ -26,7 +26,7 @@ export async function renderScore(): Promise<SynthOut> {
 }
 
 /** A plain exponential-decay noise impulse: a small stone street, a bit of slap from the houses. */
-function impulse(ctx: AudioContext, seconds: number, decay: number) {
+function impulse(ctx: BaseAudioContext, seconds: number, decay: number) {
   const n = Math.floor(ctx.sampleRate * seconds);
   const b = ctx.createBuffer(2, n, ctx.sampleRate);
   for (let c = 0; c < 2; c++) {
@@ -160,4 +160,29 @@ export class FilmAudio {
     void this.ctx?.close();
     this.ctx = null;
   }
+}
+
+/**
+ * The mix as the player sounds, rendered offline for the video export: the score through the same room
+ * (dry 0.9 + the stone-street reverb at 0.22), `seconds` long.
+ */
+export async function renderMix(data: SynthOut, seconds: number): Promise<SynthOut> {
+  const n = Math.ceil(seconds * data.SR);
+  const ctx = new OfflineAudioContext(2, n, data.SR);
+  const buf = ctx.createBuffer(2, data.L.length, data.SR);
+  buf.copyToChannel(data.L, 0);
+  buf.copyToChannel(data.R, 1);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const dry = ctx.createGain();
+  dry.gain.value = 0.9;
+  const wet = ctx.createGain();
+  wet.gain.value = 0.22;
+  const verb = ctx.createConvolver();
+  verb.buffer = impulse(ctx, 1.8, 0.42);
+  src.connect(dry).connect(ctx.destination);
+  src.connect(verb).connect(wet).connect(ctx.destination);
+  src.start(0);
+  const out = await ctx.startRendering();
+  return { L: out.getChannelData(0).slice(), R: out.getChannelData(1).slice(), SR: data.SR };
 }

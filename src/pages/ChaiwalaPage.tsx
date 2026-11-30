@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Maximize2, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Download, Maximize2, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { SiteNav } from '../components/shared/SiteNav';
 import { FailureScreen } from '../components/shared/ErrorBoundary';
 import { isTypingTarget, isWebGL2Available } from '../utils/webgl';
@@ -10,6 +10,8 @@ type EngineMod = typeof import('../scenes/chaiwala/engine');
 type AudioMod = typeof import('../scenes/chaiwala/audio');
 type Engine = Awaited<ReturnType<EngineMod['createEngine']>>;
 type FilmAudio = InstanceType<AudioMod['FilmAudio']>;
+type Score = Awaited<ReturnType<AudioMod['renderScore']>>;
+type ExportMod = typeof import('../scenes/chaiwala/export');
 
 const SHOT_NAMES = ['Dawn street', 'The camel', 'Into the chowk', 'The pour', 'From height', 'Chai for everyone', 'On his way'];
 
@@ -31,6 +33,12 @@ export default function ChaiwalaPage() {
   const [idle, setIdle] = useState(false);
   const [webgl] = useState(isWebGL2Available);
   const loopLen = useRef(31);
+  const scoreRef = useRef<Score | null>(null);
+  const resizeRef = useRef<(() => void) | null>(null);
+  const exportAbort = useRef<AbortController | null>(null);
+  const sessionRef = useRef<InstanceType<ExportMod['ExportSession']> | null>(null);
+  const [mp4, setMp4] = useState<{ ok: boolean; reason: string } | null>(null);
+  const [ex, setEx] = useState({ busy: false, k: 0, eta: 0, msg: '' });
 
   // ---- build the world and render the score in parallel ----
   useEffect(() => {
@@ -64,10 +72,17 @@ export default function ChaiwalaPage() {
         }
         engineRef.current = engine;
         onResize = () => engine.resize(canvas.clientWidth, canvas.clientHeight);
+        resizeRef.current = onResize;
         onResize();
         window.addEventListener('resize', onResize);
         const data = await music;
         if (!alive) return;
+        scoreRef.current = data;
+        // can this browser export the MP4? The button says so before anyone clicks.
+        void import('../scenes/chaiwala/export').then(async (m) => {
+          const sup = await m.checkMp4Support();
+          if (alive) setMp4({ ok: sup.ok, reason: sup.ok ? '' : sup.reason });
+        });
         audioRef.current = new audioMod.FilmAudio(data);
         // a still of the first frame behind the start card
         engine.render(Number(new URLSearchParams(window.location.search).get('t') ?? 0.5));
@@ -101,6 +116,7 @@ export default function ChaiwalaPage() {
     })();
     return () => {
       alive = false;
+      exportAbort.current?.abort();
       cancelAnimationFrame(raf);
       if (onResize) window.removeEventListener('resize', onResize);
       audioRef.current?.dispose();
@@ -157,6 +173,66 @@ export default function ChaiwalaPage() {
       if (barRef.current) barRef.current.style.transform = `scaleX(${Math.min(1, a.time() / loopLen.current)})`;
     }
   }, []);
+
+  // ---- export: the picture plus the title and end cards at 1920×1080, frame by frame, as an MP4 ----
+  const exportMp4 = useCallback(async () => {
+    const engine = engineRef.current;
+    const audio = audioRef.current;
+    const score = scoreRef.current;
+    const canvas = canvasRef.current;
+    if (!engine || !audio || !score || !canvas || exportAbort.current) return;
+    const [exp, audioMod] = await Promise.all([import('../scenes/chaiwala/export'), import('../scenes/chaiwala/audio')]);
+    if (audio.playing) {
+      audio.pause();
+      setPlaying(false);
+    }
+    const W = exp.WIDTH;
+    const H = exp.HEIGHT;
+    const comp = document.createElement('canvas');
+    comp.width = W;
+    comp.height = H;
+    const cx = comp.getContext('2d')!;
+    const pr = Math.min(window.devicePixelRatio || 1, 1.5);
+    engine.resize(W / pr, H / pr);
+    const ac = new AbortController();
+    exportAbort.current = ac;
+    setEx({ busy: true, k: 0, eta: 0, msg: '' });
+    try {
+      const mix = await audioMod.renderMix(score, loopLen.current);
+      if (!sessionRef.current) {
+        sessionRef.current = new exp.ExportSession({
+          renderFrame: (t) => {
+            engine.render(t);
+            cx.drawImage(canvas, 0, 0, W, H);
+            exp.drawCards(cx, t, W, H);
+            return comp;
+          },
+          audio: () => ({ mix: mixRef.current!, SR: score.SR }),
+          support: () => exp.checkMp4Support(),
+          makeTarget: () => exp.defaultTarget(),
+          fontsReady: () => exp.cardFontsReady(),
+          ...exp.browserCodecs,
+        });
+      }
+      mixRef.current = mix;
+      const out = await sessionRef.current.run({ signal: ac.signal, onProgress: (k, eta) => setEx((e) => ({ ...e, k, eta })) });
+      if (out === 'saved') setEx((e) => ({ ...e, msg: 'MP4 saved.' }));
+      else {
+        exp.saveBlob(out, exp.FILE_NAME);
+        setEx((e) => ({ ...e, msg: 'MP4 saved to your downloads.' }));
+      }
+    } catch (e) {
+      const cancelled = e instanceof DOMException && e.name === 'AbortError';
+      if (!cancelled) console.error(e);
+      setEx((x) => ({ ...x, msg: cancelled ? 'Export cancelled.' : `Export failed: ${e instanceof Error ? e.message : String(e)}` }));
+    } finally {
+      exportAbort.current = null;
+      resizeRef.current?.();
+      engine.render(audio.time());
+      setEx((x) => ({ ...x, busy: false }));
+    }
+  }, []);
+  const mixRef = useRef<Score | null>(null);
 
   const fullscreen = useCallback(() => {
     const el = document.documentElement;
@@ -304,9 +380,44 @@ export default function ChaiwalaPage() {
           <button type="button" className="cw-icon" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} title="M">
             {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </button>
+          <button
+            type="button"
+            className="cw-icon"
+            onClick={() => void exportMp4()}
+            disabled={!mp4?.ok || ex.busy}
+            aria-label="Export MP4"
+            title={mp4 && !mp4.ok ? mp4.reason : 'Export MP4 (1920×1080, 30 fps, rendered frame by frame)'}
+          >
+            <Download size={17} />
+          </button>
           <button type="button" className="cw-icon" onClick={fullscreen} aria-label="Full screen" title="F">
             <Maximize2 size={17} />
           </button>
+        </div>
+      )}
+
+      {(ex.busy || ex.msg) && (
+        <div className="cw-export" role="status" aria-live="polite">
+          {ex.busy ? (
+            <>
+              <span>
+                Exporting MP4 {Math.round(ex.k * 100)}%{ex.k > 0.02 ? ` · about ${Math.ceil(ex.eta)} s left` : ''}
+              </span>
+              <div className="cw-export__bar">
+                <span style={{ transform: `scaleX(${Math.max(0.01, ex.k)})` }} />
+              </div>
+              <button type="button" onClick={() => exportAbort.current?.abort()}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <span>{ex.msg}</span>
+              <button type="button" onClick={() => setEx((x) => ({ ...x, msg: '' }))} aria-label="Dismiss">
+                ×
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
