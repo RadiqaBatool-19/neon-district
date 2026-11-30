@@ -11,13 +11,15 @@
 //   same take plays again for the wide angle in scene 4 (the same moment, 40 s later).
 // - Mithu's rescue line starts after the squawk sound effect (57.5 s), which stands in for its "Squawk!".
 // - The closing pair is tight: Mithu starts 0.45 s before his close-up so that Munni's last line ends before 2:45.
-// - Sung vocals are not recorded yet. If they are added later, the 0:45 repeat sits on the sung line
-//   "The stinkiest yawn…": drop that cue then.
+// - The song lines (Lauren, ElevenLabs: a soft female voice, spoken rather than sung) start on each line's
+//   first karaoke word (lyrics.ts) and may run on until the next line starts. The chorus clips are used twice
+//   (scenes 7 and 9). Munni's "When did you last brush?!" is not repeated at 0:45: it would sit on the song.
 import type { Stereo } from './mix';
+import { LYRICS } from './lyrics';
 
 export interface VocalCue {
   file: string;
-  who: 'munni' | 'bholu' | 'mithu';
+  who: 'munni' | 'bholu' | 'mithu' | 'singer';
   text: string;
   /** Film time (s) of the first word. */
   voiceAt: number;
@@ -26,10 +28,10 @@ export interface VocalCue {
 }
 
 const DIR = '/bholu/vocals/';
-export const VOCAL_CUES: readonly VocalCue[] = Object.freeze([
+/** The spoken lines (one per speech bubble). */
+export const DIALOGUE_CUES: readonly VocalCue[] = Object.freeze([
   { file: `${DIR}munni-when-did-you-last-brush.mp3`, who: 'munni', text: 'Bholu! When did you last brush?!', voiceAt: 4.6, until: 7.5 },
   { file: `${DIR}munni-smile-bholu.mp3`, who: 'munni', text: 'Smile, Bholu!', voiceAt: 27.5, until: 30 },
-  { file: `${DIR}munni-when-did-you-last-brush.mp3`, who: 'munni', text: 'Bholu! When did you last brush?!', voiceAt: 44.6, until: 50 },
   { file: `${DIR}bholu-who-me.mp3`, who: 'bholu', text: '…Who, me?', voiceAt: 50, until: 52.5 },
   { file: `${DIR}mithu-tooth-trouble.mp3`, who: 'mithu', text: 'Squawk! Tooth trouble? Mithu to the rescue!', voiceAt: 58, until: 63.75 },
   { file: `${DIR}mithu-back-teeth.mp3`, who: 'mithu', text: 'Back teeth!', voiceAt: 95, until: 96.5 },
@@ -38,6 +40,22 @@ export const VOCAL_CUES: readonly VocalCue[] = Object.freeze([
   { file: `${DIR}mithu-two-minutes.mp3`, who: 'mithu', text: 'Two minutes, every morning and every night! Squawk!', voiceAt: 159.55, until: 162.25 },
   { file: `${DIR}munni-your-turn.mp3`, who: 'munni', text: 'Your turn! Show me your sparkle!', voiceAt: 162.3, until: 165 },
 ]);
+
+/** The song clips, one per distinct lyric line, in the order they were recorded (song/line-01 … line-18). */
+export const SONG_CLIP_TEXTS: readonly string[] = Object.freeze([...new Set(LYRICS.map((l) => l.text))]);
+const songFile = (text: string) => `${DIR}song/line-${String(SONG_CLIP_TEXTS.indexOf(text) + 1).padStart(2, '0')}.mp3`;
+
+/** Every cue, in time order: each song line on its first word, running on until the next cue starts. */
+export const VOCAL_CUES: readonly VocalCue[] = Object.freeze(
+  (() => {
+    const sung: VocalCue[] = LYRICS.map((l) => ({ file: songFile(l.text), who: 'singer' as const, text: l.text, voiceAt: l.words[0].t0, until: 0 }));
+    const all = [...DIALOGUE_CUES.map((c) => ({ ...c })), ...sung].sort((a, b) => a.voiceAt - b.voiceAt);
+    all.forEach((c, i) => {
+      if (c.who === 'singer') c.until = i + 1 < all.length ? all[i + 1].voiceAt : 165;
+    });
+    return all.map((c) => Object.freeze(c));
+  })(),
+);
 
 /** Voiced-part level every clip is brought to (RMS), and the peak cap. */
 export const TARGET_RMS = 0.12;

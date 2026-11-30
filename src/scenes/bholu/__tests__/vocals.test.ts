@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { TARGET_RMS, VOCAL_CUES, placeVocals, voicedRange, type VocalCue } from '../vocals';
-import { BUBBLES } from '../lyrics';
+import { SONG_CLIP_TEXTS, TARGET_RMS, VOCAL_CUES, placeVocals, voicedRange, type VocalCue } from '../vocals';
+import { BUBBLES, LYRICS } from '../lyrics';
 import { DUR, REWIND } from '../score';
 
 const SR = 8000;
@@ -51,10 +51,23 @@ describe('built-in vocals', () => {
       expect(c.until).toBeGreaterThan(c.voiceAt);
       expect(c.until).toBeLessThanOrEqual(DUR);
       if (i > 0) expect(c.voiceAt).toBeGreaterThanOrEqual(VOCAL_CUES[i - 1].until - 1e-9);
-      // a bubble with the same speaker starts within half a second of the line
-      const near = BUBBLES.filter((b) => b.speaker === c.who && Math.abs(b.t0 - c.voiceAt) <= 0.55);
-      expect(near.length, `${c.who} @ ${c.voiceAt}`).toBe(1);
+      if (c.who === 'singer') {
+        // a song line starts on its first karaoke word
+        const line = LYRICS.find((l) => l.text === c.text && Math.abs(l.words[0].t0 - c.voiceAt) < 1e-9);
+        expect(line, `${c.text} @ ${c.voiceAt}`).toBeTruthy();
+      } else {
+        // a bubble with the same speaker starts within half a second of the line
+        const near = BUBBLES.filter((b) => b.speaker === c.who && Math.abs(b.t0 - c.voiceAt) <= 0.55);
+        expect(near.length, `${c.who} @ ${c.voiceAt}`).toBe(1);
+      }
     }
     expect(VOCAL_CUES[0].until).toBeLessThanOrEqual(REWIND.t0);
+  });
+
+  it('every lyric line is voiced, by one of 18 song clips (the chorus used twice)', () => {
+    expect(SONG_CLIP_TEXTS).toHaveLength(18);
+    expect(VOCAL_CUES.filter((c) => c.who === 'singer')).toHaveLength(LYRICS.length);
+    expect(SONG_CLIP_TEXTS[0]).toBe('Rise and shine, Bholu, sleepy head,');
+    expect(SONG_CLIP_TEXTS[17]).toBe('The ducks come back to swim and play!');
   });
 });
