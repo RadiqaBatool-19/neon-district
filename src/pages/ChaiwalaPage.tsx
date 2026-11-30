@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Maximize2, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Download, Maximize2, Pause, Play, RotateCcw, Smartphone, Volume2, VolumeX } from 'lucide-react';
 import { SiteNav } from '../components/shared/SiteNav';
 import { FailureScreen } from '../components/shared/ErrorBoundary';
 import { isTypingTarget, isWebGL2Available } from '../utils/webgl';
@@ -11,7 +11,7 @@ type AudioMod = typeof import('../scenes/chaiwala/audio');
 type Engine = Awaited<ReturnType<EngineMod['createEngine']>>;
 type FilmAudio = InstanceType<AudioMod['FilmAudio']>;
 type Score = Awaited<ReturnType<AudioMod['renderScore']>>;
-type ExportMod = typeof import('../scenes/chaiwala/export');
+type ExportFormat = 'wide' | 'vertical';
 
 const SHOT_NAMES = ['Dawn street', 'The camel', 'Into the chowk', 'The pour', 'From height', 'Chai for everyone', 'On his way'];
 
@@ -36,8 +36,7 @@ export default function ChaiwalaPage() {
   const scoreRef = useRef<Score | null>(null);
   const resizeRef = useRef<(() => void) | null>(null);
   const exportAbort = useRef<AbortController | null>(null);
-  const sessionRef = useRef<InstanceType<ExportMod['ExportSession']> | null>(null);
-  const [mp4, setMp4] = useState<{ ok: boolean; reason: string } | null>(null);
+  const [mp4, setMp4] = useState<Record<'wide' | 'vertical', { ok: boolean; reason: string }> | null>(null);
   const [ex, setEx] = useState({ busy: false, k: 0, eta: 0, msg: '' });
 
   // ---- build the world and render the score in parallel ----
@@ -80,8 +79,8 @@ export default function ChaiwalaPage() {
         scoreRef.current = data;
         // can this browser export the MP4? The button says so before anyone clicks.
         void import('../scenes/chaiwala/export').then(async (m) => {
-          const sup = await m.checkMp4Support();
-          if (alive) setMp4({ ok: sup.ok, reason: sup.ok ? '' : sup.reason });
+          const [w, v] = await Promise.all([m.checkMp4Support('wide'), m.checkMp4Support('vertical')]);
+          if (alive) setMp4({ wide: { ok: w.ok, reason: w.ok ? '' : w.reason }, vertical: { ok: v.ok, reason: v.ok ? '' : v.reason } });
         });
         audioRef.current = new audioMod.FilmAudio(data);
         // a still of the first frame behind the start card
@@ -174,8 +173,9 @@ export default function ChaiwalaPage() {
     }
   }, []);
 
-  // ---- export: the picture plus the title and end cards at 1920×1080, frame by frame, as an MP4 ----
-  const exportMp4 = useCallback(async () => {
+  // ---- export: the picture plus the title and end cards, frame by frame, as an MP4: 16:9 (1920×1080) or
+  // vertical 9:16 (1080×1920, for YouTube Shorts / Reels; the camera widens to keep the action in frame) ----
+  const exportMp4 = useCallback(async (format: ExportFormat) => {
     const engine = engineRef.current;
     const audio = audioRef.current;
     const score = scoreRef.current;
@@ -186,8 +186,7 @@ export default function ChaiwalaPage() {
       audio.pause();
       setPlaying(false);
     }
-    const W = exp.WIDTH;
-    const H = exp.HEIGHT;
+    const { width: W, height: H, name } = exp.SIZES[format];
     const comp = document.createElement('canvas');
     comp.width = W;
     comp.height = H;
@@ -199,26 +198,23 @@ export default function ChaiwalaPage() {
     setEx({ busy: true, k: 0, eta: 0, msg: '' });
     try {
       const mix = await audioMod.renderMix(score, loopLen.current);
-      if (!sessionRef.current) {
-        sessionRef.current = new exp.ExportSession({
-          renderFrame: (t) => {
-            engine.render(t);
-            cx.drawImage(canvas, 0, 0, W, H);
-            exp.drawCards(cx, t, W, H);
-            return comp;
-          },
-          audio: () => ({ mix: mixRef.current!, SR: score.SR }),
-          support: () => exp.checkMp4Support(),
-          makeTarget: () => exp.defaultTarget(),
-          fontsReady: () => exp.cardFontsReady(),
-          ...exp.browserCodecs,
-        });
-      }
-      mixRef.current = mix;
-      const out = await sessionRef.current.run({ signal: ac.signal, onProgress: (k, eta) => setEx((e) => ({ ...e, k, eta })) });
+      const session = new exp.ExportSession({
+        renderFrame: (t) => {
+          engine.render(t);
+          cx.drawImage(canvas, 0, 0, W, H);
+          exp.drawCards(cx, t, W, H);
+          return comp;
+        },
+        audio: () => ({ mix, SR: score.SR }),
+        support: () => exp.checkMp4Support(format),
+        makeTarget: () => exp.defaultTarget(format),
+        fontsReady: () => exp.cardFontsReady(),
+        ...exp.browserCodecs,
+      });
+      const out = await session.run({ signal: ac.signal, onProgress: (k, eta) => setEx((e) => ({ ...e, k, eta })) });
       if (out === 'saved') setEx((e) => ({ ...e, msg: 'MP4 saved.' }));
       else {
-        exp.saveBlob(out, exp.FILE_NAME);
+        exp.saveBlob(out, name);
         setEx((e) => ({ ...e, msg: 'MP4 saved to your downloads.' }));
       }
     } catch (e) {
@@ -232,7 +228,6 @@ export default function ChaiwalaPage() {
       setEx((x) => ({ ...x, busy: false }));
     }
   }, []);
-  const mixRef = useRef<Score | null>(null);
 
   const fullscreen = useCallback(() => {
     const el = document.documentElement;
@@ -383,12 +378,22 @@ export default function ChaiwalaPage() {
           <button
             type="button"
             className="cw-icon"
-            onClick={() => void exportMp4()}
-            disabled={!mp4?.ok || ex.busy}
-            aria-label="Export MP4"
-            title={mp4 && !mp4.ok ? mp4.reason : 'Export MP4 (1920×1080, 30 fps, rendered frame by frame)'}
+            onClick={() => void exportMp4('wide')}
+            disabled={!mp4?.wide.ok || ex.busy}
+            aria-label="Export MP4 (16:9)"
+            title={mp4 && !mp4.wide.ok ? mp4.wide.reason : 'Export MP4, 16:9 (1920×1080, 30 fps)'}
           >
             <Download size={17} />
+          </button>
+          <button
+            type="button"
+            className="cw-icon"
+            onClick={() => void exportMp4('vertical')}
+            disabled={!mp4?.vertical.ok || ex.busy}
+            aria-label="Export vertical MP4 for Shorts (9:16)"
+            title={mp4 && !mp4.vertical.ok ? mp4.vertical.reason : 'Export vertical MP4 for YouTube Shorts / Reels, 9:16 (1080×1920, 30 fps)'}
+          >
+            <Smartphone size={17} />
           </button>
           <button type="button" className="cw-icon" onClick={fullscreen} aria-label="Full screen" title="F">
             <Maximize2 size={17} />

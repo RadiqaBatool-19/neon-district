@@ -41,6 +41,21 @@ function dayAt(t: number) {
   };
 }
 
+/**
+ * The shots are framed for 16:9 (their fov is the vertical angle at 16:9). In a frame narrower than 16:9 (a
+ * portrait phone, the 9:16 export for Shorts) the vertical angle widens so that PORTRAIT_KEEP of the 16:9 frame's
+ * width stays in view, instead of the bare centre strip a plain crop would leave.
+ */
+const PORTRAIT_KEEP = 0.55;
+export function fovFor(fov: number, aspect: number): number {
+  const wide = 16 / 9;
+  if (aspect >= wide) return fov;
+  const keep = Math.min(1, PORTRAIT_KEEP + (1 - PORTRAIT_KEEP) * Math.max(0, (aspect - 9 / 16) / (wide - 9 / 16)));
+  const halfW = Math.tan((fov * Math.PI) / 360) * wide * keep;
+  const halfH = Math.max(Math.tan((fov * Math.PI) / 360), halfW / aspect);
+  return (Math.atan(halfH) * 360) / Math.PI;
+}
+
 export async function createEngine(canvas: HTMLCanvasElement, progress: (k: number, label: string) => void): Promise<Engine> {
   const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
   R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -157,8 +172,9 @@ export async function createEngine(canvas: HTMLCanvasElement, progress: (k: numb
     shot = v.shot;
     cam.position.copy(v.pos);
     cam.lookAt(v.target);
-    if (cam.fov !== v.fov) {
-      cam.fov = v.fov;
+    const fov = fovFor(v.fov, cam.aspect);
+    if (cam.fov !== fov) {
+      cam.fov = fov;
       cam.updateProjectionMatrix();
     }
     cam.updateMatrixWorld();

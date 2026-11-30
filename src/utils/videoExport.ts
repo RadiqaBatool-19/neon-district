@@ -57,12 +57,12 @@ export interface CodecApi {
  * Can this browser export the MP4? Tries each AVC candidate at 1920×1080 / fps / 8 Mbps, then AAC-LC at 48 kHz
  * stereo / 128 kbps, and returns the exact configs it accepted (or why not).
  */
-export async function checkMp4Support(fps: number, api: CodecApi = globalThis as unknown as CodecApi): Promise<Support> {
+export async function checkMp4Support(fps: number, api: CodecApi = globalThis as unknown as CodecApi, size: { width: number; height: number } = { width: WIDTH, height: HEIGHT }): Promise<Support> {
   const NEEDS = 'MP4 export needs a recent Chrome or Edge on desktop';
   if (!api.VideoEncoder || !api.AudioEncoder) return { ok: false, reason: `This browser has no WebCodecs encoder. ${NEEDS}.` };
   let video: VideoEncoderConfig | null = null;
   for (const codec of AVC_CANDIDATES) {
-    const cfg: VideoEncoderConfig = { codec, width: WIDTH, height: HEIGHT, framerate: fps, bitrate: VIDEO_BITRATE, avc: { format: 'avc' } };
+    const cfg: VideoEncoderConfig = { codec, width: size.width, height: size.height, framerate: fps, bitrate: VIDEO_BITRATE, avc: { format: 'avc' } };
     try {
       const r = await api.VideoEncoder.isConfigSupported(cfg);
       if (r.supported === true) {
@@ -73,7 +73,7 @@ export async function checkMp4Support(fps: number, api: CodecApi = globalThis as
       /* try the next profile */
     }
   }
-  if (!video) return { ok: false, reason: `This browser can't encode H.264 video at 1920×1080. ${NEEDS}.` };
+  if (!video) return { ok: false, reason: `This browser can't encode H.264 video at ${size.width}×${size.height}. ${NEEDS}.` };
   const acfg: AudioEncoderConfig = { codec: 'mp4a.40.2', sampleRate: AUDIO_SR, numberOfChannels: 2, bitrate: AUDIO_BITRATE };
   let audio: AudioEncoderConfig | null = null;
   try {
@@ -274,8 +274,8 @@ export const canStreamToDisk = () => typeof window !== 'undefined' && typeof (wi
  * The default target: streams to a file the user picks when the browser allows it (`showSaveFilePicker`),
  * otherwise buffers in memory. `memory: true` forces the buffer.
  */
-export async function defaultTarget(opts: { fps: number; name: string; memory?: boolean }): Promise<ExportTarget> {
-  const video = { codec: 'avc' as const, width: WIDTH, height: HEIGHT, frameRate: opts.fps };
+export async function defaultTarget(opts: { fps: number; name: string; memory?: boolean; width?: number; height?: number }): Promise<ExportTarget> {
+  const video = { codec: 'avc' as const, width: opts.width ?? WIDTH, height: opts.height ?? HEIGHT, frameRate: opts.fps };
   const audio = { codec: 'aac' as const, numberOfChannels: 2, sampleRate: AUDIO_SR };
   if (!opts.memory && canStreamToDisk()) {
     const handle = await (window as unknown as Required<SavePicker>).showSaveFilePicker({
