@@ -314,3 +314,19 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, s: OverlayState, head
   for (const { b, pop } of s.bubbles) drawBubble(ctx, b, pop, heads[b.speaker], w, h, u);
   if (s.lyric) drawLyric(ctx, s.lyric, w, h, u);
 }
+
+// ============================================================================================ layout
+
+/**
+ * The largest `aspect` rectangle centred inside a w×h box (letterbox or pillarbox): the stage both canvases fill,
+ * so the captions and bubbles sit in the preview where they will sit in the 16:9 export.
+ */
+export function fitRect(w: number, h: number, aspect = 16 / 9): { x: number; y: number; w: number; h: number } {
+  if (!(w > 0) || !(h > 0)) return { x: 0, y: 0, w: 0, h: 0 };
+  if (w / h > aspect) {
+    const fw = h * aspect;
+    return { x: (w - fw) / 2, y: 0, w: fw, h };
+  }
+  const fh = w / aspect;
+  return { x: 0, y: (h - fh) / 2, w, h: fh };
+}

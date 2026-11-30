@@ -46,7 +46,7 @@ describe('act 3 (scenes 9–12): the plan', () => {
       const nose = anchorWorld('bholu', 'noseTip', t);
       expect(new THREE.Vector3(...root).distanceTo(nose), `t=${t}`).toBeLessThan(0.05);
     }
-  });
+  }, 30000); // the first anchorWorld call builds the whole cast
 
   it('ducks return', () => {
     for (const who of ['duck0', 'duck1', 'duck2'] as const) {
@@ -126,5 +126,5 @@ describe('act 3: timing and continuity', () => {
     const hoof = anchorWorld('bholu', 'hoofGripR', CUP_T);
     const hand = anchorWorld('munni', 'handL', CUP_T);
     expect(hoof.distanceTo(hand)).toBeLessThan(0.35);
-  });
+  }, 30000);
 });

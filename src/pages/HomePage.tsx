@@ -4,6 +4,49 @@ import { ArrowUpRight } from 'lucide-react';
 import { SiteNav } from '../components/shared/SiteNav';
 import '../styles/home.css';
 
+/** Bholu by the village pond, grinning, a bubble rising (SVG, no WebGL) for the Bholu card. */
+function BholuPreview() {
+  return (
+    <svg className="home-preview__svg" viewBox="0 0 380 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="bh-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#8fd0f2" />
+          <stop offset="1" stopColor="#fbe9c4" />
+        </linearGradient>
+      </defs>
+      <rect width="380" height="260" fill="url(#bh-sky)" />
+      <path d="M40 120 A 140 140 0 0 1 320 120" stroke="#ff6fa8" strokeWidth="7" fill="none" opacity="0.55" />
+      <path d="M52 120 A 128 128 0 0 1 308 120" stroke="#ffb627" strokeWidth="7" fill="none" opacity="0.55" />
+      <path d="M64 120 A 116 116 0 0 1 296 120" stroke="#7cc96e" strokeWidth="7" fill="none" opacity="0.55" />
+      <rect y="132" width="380" height="18" fill="#e7c64a" />
+      <ellipse cx="190" cy="196" rx="210" ry="58" fill="#7cc3c9" />
+      <rect y="214" width="380" height="46" fill="#c99a6b" />
+      {[60, 92, 290, 322].map((x, i) => (
+        <ellipse key={i} cx={x} cy={196 + (i % 2) * 6} rx="14" ry="5" fill="#5aa35d" />
+      ))}
+      {/* Bholu */}
+      <g transform="translate(190 150)">
+        <path d="M-58 -34 Q -96 -52 -88 -12 Q -74 -26 -48 -22 Z" fill="#6f5a48" />
+        <path d="M58 -34 Q 96 -52 88 -12 Q 74 -26 48 -22 Z" fill="#6f5a48" />
+        <ellipse cx="0" cy="46" rx="62" ry="40" fill="#1f2a42" />
+        <ellipse cx="0" cy="0" rx="54" ry="46" fill="#26324d" />
+        <ellipse cx="-60" cy="-2" rx="16" ry="8" fill="#26324d" />
+        <ellipse cx="60" cy="-2" rx="16" ry="8" fill="#26324d" />
+        <ellipse cx="0" cy="22" rx="36" ry="22" fill="#3a3f4f" />
+        <circle cx="-20" cy="-12" r="11" fill="#fff" />
+        <circle cx="20" cy="-12" r="11" fill="#fff" />
+        <circle cx="-18" cy="-11" r="5" fill="#2a1a0e" />
+        <circle cx="22" cy="-11" r="5" fill="#2a1a0e" />
+        <path d="M-24 26 Q 0 46 24 26 Z" fill="#fffaf0" stroke="#2a1a0e" strokeWidth="2" />
+        <path d="M-28 -60 l 6 10 l 6 -10 l 6 10" stroke="#fff6a8" strokeWidth="2.5" fill="none" />
+      </g>
+      {[[262, 98, 9], [276, 72, 6], [252, 60, 4]].map(([x, y, r], i) => (
+        <circle key={i} cx={x} cy={y} r={r} fill="#ffffff" opacity="0.8" stroke="#bfe6f5" />
+      ))}
+    </svg>
+  );
+}
+
 /** Neon skyline illustration (SVG, no WebGL) for the Cyberpunk card. */
 function CyberPreview() {
   const towers = [
@@ -229,6 +272,25 @@ export default function HomePage() {
                 <li>Tabla, bansuri, tanpura &amp; bells synthesised in code</li>
                 <li>Every pour lands on a tabla accent; the steam traces the melody</li>
                 <li>Rigged characters, shot list cut on the bar lines</li>
+              </ul>
+              <span className="home-card__cta">
+                Watch the film <ArrowUpRight size={16} />
+              </span>
+            </div>
+          </Link>
+          <Link to="/bholu" className="home-card home-card--chai home-card--bholu">
+            <div className="home-preview">
+              <BholuPreview />
+              <span className="home-card__tag">Kids' song film · Sing-along</span>
+            </div>
+            <div className="home-card__body">
+              <div className="home-card__index">04</div>
+              <h2>Bholu's Big Stinky Yawn</h2>
+              <p>A 2:45 sing-along about brushing your teeth. Bholu the water buffalo would rather hide in the pond, until Munni and Mithu the parrot dentist get him brushing. Karaoke captions follow every word of the song.</p>
+              <ul>
+                <li>Flute, marimba, harmonium &amp; dholak synthesised in code</li>
+                <li>Clay-toy characters, all made from code, acted on the beat</li>
+                <li>Drop in a sung vocal track; download the singer's guide</li>
               </ul>
               <span className="home-card__cta">
                 Watch the film <ArrowUpRight size={16} />

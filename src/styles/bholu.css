@@ -1,4 +1,4 @@
-/* Bholu's Big Stinky Yawn: page chrome (first version: the character showcase). */
+/* Bholu's Big Stinky Yawn: the film player (a 16:9 letterboxed stage, the controls) and the dev showcase. */
 .bh-root {
   --bh-ink: #2a2f3a;
   --bh-paper: #fff8ec;
@@ -12,12 +12,25 @@
   font-family: var(--font-ui);
 }
 
-.bh-canvas {
+.bh-root--film {
+  background: #17130f; /* the letterbox bars */
+}
+
+/* the 16:9 stage (placed by fitRect); the WebGL canvas and the overlay canvas fill it */
+.bh-stage {
+  position: absolute;
+  overflow: hidden;
+}
+.bh-canvas,
+.bh-overlay {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
+}
+.bh-overlay {
+  pointer-events: none;
 }
 
 .bh-top {
@@ -126,4 +139,181 @@
   margin-left: auto;
   font-variant-numeric: tabular-nums;
   opacity: 0.7;
+}
+
+/* ---- the start card ---- */
+.bh-card--ready {
+  width: min(480px, calc(100vw - 32px));
+}
+.bh-card__lede {
+  font-size: 15px;
+  opacity: 0.85;
+}
+.bh-btn {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px;
+}
+.bh-btn--primary {
+  background: var(--bh-pink);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(255, 111, 168, 0.4);
+}
+.bh-btn--ghost {
+  background: rgba(42, 47, 58, 0.08);
+  color: var(--bh-ink);
+}
+.bh-btn:focus-visible,
+.bh-icon:focus-visible,
+.bh-tool:focus-within,
+.bh-timeline:focus-visible {
+  outline: 3px solid #ffb627;
+  outline-offset: 2px;
+}
+.bh-card__keys {
+  margin: 14px 0 0 !important;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+/* ---- the controls ---- */
+.bh-controls {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3;
+  padding: 10px 12px 12px;
+  border-radius: 18px;
+  background: rgba(255, 248, 236, 0.88);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 30px rgba(20, 12, 6, 0.25);
+  font-size: 14px;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.bh-root.is-idle .bh-controls,
+.bh-root.is-idle .bh-top {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+}
+.bh-root.is-idle {
+  cursor: none;
+}
+.bh-top {
+  transition: opacity 0.35s ease;
+}
+.bh-controls__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bh-time {
+  font-variant-numeric: tabular-nums;
+  min-width: 86px;
+  opacity: 0.75;
+}
+.bh-scene {
+  font-weight: 700;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bh-tool {
+  border: 0;
+  border-radius: 10px;
+  background: rgba(42, 47, 58, 0.08);
+  color: inherit;
+  cursor: pointer;
+  height: 34px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  position: relative;
+}
+.bh-tool input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.bh-timeline {
+  margin-top: 8px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.bh-timeline__scenes {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+.bh-timeline__scene {
+  flex-basis: 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: rgba(42, 47, 58, 0.07);
+  opacity: 0.7;
+}
+.bh-timeline__scene.is-on {
+  background: #ffb627;
+  opacity: 1;
+}
+.bh-timeline__track {
+  height: 6px;
+  border-radius: 6px;
+  background: rgba(42, 47, 58, 0.14);
+  overflow: hidden;
+}
+.bh-timeline__fill {
+  height: 100%;
+  background: var(--bh-pink);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.bh-note {
+  margin-top: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.bh-note button {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: inherit;
+}
+
+@media (max-width: 640px) {
+  .bh-timeline__scene {
+    font-size: 0;
+    padding: 4px 0;
+  }
+  .bh-tool {
+    font-size: 0;
+    gap: 0;
+  }
 }

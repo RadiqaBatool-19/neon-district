@@ -282,3 +282,16 @@
     min-height: 0;
   }
 }
+
+.home-card--bholu:hover,
+.home-card--bholu:focus-visible {
+  border-color: rgba(255, 111, 168, 0.5);
+}
+
+.home-card--bholu li::before {
+  background: #ff6fa8;
+}
+
+.home-card--bholu .home-card__cta {
+  color: #ffb3cf;
+}

@@ -25,11 +25,11 @@ Last updated: 2026-11-30 · Branch: `feat/bholu-film` (pushed to origin)
 | 13 | Act 2: scenes 5–8 | ✅ Done (redone from the plan on 2026-11-30; the interrupted edits from the other machine were never pushed). Tests, typecheck, build green; visual review of 5a–8c done and reframed. | see `git log` |
 | 14 | Act 3: scenes 9–12 | ✅ Done 2026-11-30. Tests, typecheck, build green; visual review of 9a–12d done and reframed. | see `git log` |
 | 15 | Overlay: karaoke, bubbles, cards | ✅ Done 2026-11-30. Checked over real frames (1c, 2a, 3a, 4a, 5b, 7d, 8b, 12c, 12d) with Baloo 2 loaded. | see `git log` |
-| 16 | Player page, route, navigation | ⏳ | |
+| 16 | Player page, route, navigation | ✅ Done 2026-11-30. Checked in the browser: plays (audio clock), repeat seeks give identical frame hashes, a hidden tab pauses, a test vocal WAV loads (5 s short → warning), ends at 2:45 on the end card; `/`, `/cyberpunk-city`, `/digital-twin`, `/chaiwala` still load. | see `git log` |
 | 17 | MP4 export (+ separate WebM) | ⏳ | |
 | 18 | Docs and final check | ⏳ | |
 
-**Next step:** Task 16 (player page, route, navigation). No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
+**Next step:** Task 17 (MP4 export + separate WebM). No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
 
 **Carry to Task 11:**
 - map scene 1 and the 2a rewind to scene 4's time for `dayAt`
@@ -38,6 +38,11 @@ Last updated: 2026-11-30 · Branch: `feat/bholu-film` (pushed to origin)
 - feed every `FxAnchors` field every frame, including `munniPos` and `toolTip` (the tip of Mithu's tool in scene 5)
 - `FX.update(t, a, fxTimeFor)`
 - the geyser base is `PLACES.pondSwim`
+
+**From Task 16 (for 17):**
+- The film now plays in production too (the old placeholder is gone); `?showcase` stays dev-only.
+- `BholuPage.tsx` FilmPlayer: a `.bh-stage` placed by `fitRect` holds the WebGL canvas and the overlay canvas; `draw(t)` = `engine.render(t)` → `engine.heads()` → `drawOverlay`. `window.__bholu = { engine, audio, capture, frameHash }` in every build. The export buttons belong in the controls row next to Vocals… / Guide track.
+- The home page hero still says "Three independent WebGL projects" while it now lists four (Chaiwala already made it four); left as is.
 
 **From Task 15 (for 16–17):**
 - `overlay.ts` exports `FONT_STACK`, `fontsReady(timeoutMs = 3000)` (injects the Baloo 2 stylesheet, waits for it, resolves false on timeout), `overlayState(t)` and `drawOverlay(ctx, state, heads, w, h)`. Heads must come from a render at the same aspect as the canvas being drawn (the engine's `heads()` after `render(t)`).
