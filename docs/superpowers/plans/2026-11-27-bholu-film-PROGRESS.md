@@ -1,6 +1,6 @@
 # Bholu film: build progress
 
-Last updated: 2026-11-29 · Branch: `feat/bholu-film` (local only, not pushed)
+Last updated: 2026-11-30 · Branch: `feat/bholu-film` (pushed to origin)
 
 - **Plan:** `docs/superpowers/plans/2026-11-27-bholu-film.md` (18 tasks)
 - **Design / spec:** `docs/superpowers/specs/2026-11-27-bholu-film-design.md`
@@ -22,14 +22,14 @@ Last updated: 2026-11-29 · Branch: `feat/bholu-film` (local only, not pushed)
 | 10 | Effects (`FxAnchors` gains `munniPos` and `toolTip`) | ✅ Done, review approved after 1 fix round | `ed1b6cf`, `62bc924` |
 | 11 | Film camera, time mapping, rewind, full engine (with performer culling) | ✅ Done, review approved after 1 fix round | `b97b4d2`, `9f17f15` |
 | 12 | Act 1: scenes 1–4 | ✅ Done, review approved after 1 fix round | `b04d5b2`, `75b4ed8` |
-| 13 | Act 2: scenes 5–8 | 🔄 In progress | |
+| 13 | Act 2: scenes 5–8 | 🔄 Interrupted by a usage limit. Unfinished, uncommitted edits are in the working tree: `acting/act2.ts`, `states.ts`, `world.ts`, and a scratch test. Not pushed. | |
 | 14 | Act 3: scenes 9–12 | ⏳ | |
 | 15 | Overlay: karaoke, bubbles, cards | ⏳ | |
 | 16 | Player page, route, navigation | ⏳ | |
 | 17 | MP4 export (+ separate WebM) | ⏳ | |
 | 18 | Docs and final check | ⏳ | |
 
-**Next step:** Task 13 (Act 2: scenes 5–8). If its commit is missing, redo it from its brief; if it exists but isn't reviewed, review it. No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
+**Next step:** Task 13 (Act 2: scenes 5–8). It stopped mid-build on 2026-11-30. Two ways to continue: resume its builder, or give a fresh builder the uncommitted files and the brief at `.superpowers/sdd/2026-11-27-bholu-film/task-13-brief.md`. Delete `__tests__/zz_scratch.test.ts` before committing. If its commit is missing, redo it from its brief; if it exists but isn't reviewed, review it. No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
 
 **Carry to Task 11:**
 - map scene 1 and the 2a rewind to scene 4's time for `dayAt`
