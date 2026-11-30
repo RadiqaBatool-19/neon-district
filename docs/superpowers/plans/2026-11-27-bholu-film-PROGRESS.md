@@ -22,14 +22,14 @@ Last updated: 2026-11-30 · Branch: `feat/bholu-film` (pushed to origin)
 | 10 | Effects (`FxAnchors` gains `munniPos` and `toolTip`) | ✅ Done, review approved after 1 fix round | `ed1b6cf`, `62bc924` |
 | 11 | Film camera, time mapping, rewind, full engine (with performer culling) | ✅ Done, review approved after 1 fix round | `b97b4d2`, `9f17f15` |
 | 12 | Act 1: scenes 1–4 | ✅ Done, review approved after 1 fix round | `b04d5b2`, `75b4ed8` |
-| 13 | Act 2: scenes 5–8 | 🔄 Interrupted by a usage limit. Unfinished, uncommitted edits are in the working tree: `acting/act2.ts`, `states.ts`, `world.ts`, and a scratch test. Not pushed. | |
+| 13 | Act 2: scenes 5–8 | ✅ Done (redone from the plan on 2026-11-30; the interrupted edits from the other machine were never pushed). Tests, typecheck, build green; visual review of 5a–8c done and reframed. | see `git log` |
 | 14 | Act 3: scenes 9–12 | ⏳ | |
 | 15 | Overlay: karaoke, bubbles, cards | ⏳ | |
 | 16 | Player page, route, navigation | ⏳ | |
 | 17 | MP4 export (+ separate WebM) | ⏳ | |
 | 18 | Docs and final check | ⏳ | |
 
-**Next step:** Task 13 (Act 2: scenes 5–8). It stopped mid-build on 2026-11-30. Two ways to continue: resume its builder, or give a fresh builder the uncommitted files and the brief at `.superpowers/sdd/2026-11-27-bholu-film/task-13-brief.md`. Delete `__tests__/zz_scratch.test.ts` before committing. If its commit is missing, redo it from its brief; if it exists but isn't reviewed, review it. No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
+**Next step:** Task 14 (Act 3: scenes 9–12). No user gate is pending: the user approved the characters and asked us to keep building and fix visual issues along the way.
 
 **Carry to Task 11:**
 - map scene 1 and the 2a rewind to scene 4's time for `dayAt`
@@ -38,6 +38,15 @@ Last updated: 2026-11-30 · Branch: `feat/bholu-film` (pushed to origin)
 - feed every `FxAnchors` field every frame, including `munniPos` and `toolTip` (the tip of Mithu's tool in scene 5)
 - `FX.update(t, a, fxTimeFor)`
 - the geyser base is `PLACES.pondSwim`
+
+**Carry to Task 14 (from Task 13):**
+- Act 2 ends with Bholu sitting on the wallow (`PLACES.bankMud`, ry −0.3) holding the brush (`hoofGripR`); Munni at `ground(-0.8, -1.15)` with ry `1.35 + 2π` (her headings in 6d–8 carry +2π so consecutive tracks never jump > π; crossfades turn the short way anyway); Mithu on the bank at `TAP` (`acting/act2.ts`), ry −2.0. Tube, paste, datun, feather and mirror are hidden at the end of scene 8.
+- Teeth keys end at `{ t: B(42), front: 0.7, back: 0.12 }`; Task 14 adds the 0.7 → 1.0 rise in scene 9.
+- New state params (states.ts): `brushing` takes `p.side` (0 front, 1 L, 2 R) or `p.tongue`; `pick_up {low, at}` (takes from a hand, holds the brush out low); `disgust` / `laughing` take `p.sit`; new `say_aah` (Bholu), `tiptoe` (Mithu), Munni `pick_up`; `squeeze {lift}`, Mithu `point {foot}`, `hold_mirror {hover}`, `tickle {lean}`.
+- `world.ts` now has one bent reed (`REED_BEND`, `reedPoint(u)`) arching from the bank over Bholu's hiding spot.
+- `ON_STAGE.fly` widened to scenes 1, 4–12 (fainted on its pad until it recovers).
+- `PASTE_DOT_RADIUS` is now 0.0095 (the plan's ≤ 0.12 × brush-head check).
+- The mirror prop is clay, not a real reflector: 8b looks up into the mouth past Mithu instead of "into the mirror". A real reflection would need a render-to-texture; not planned.
 
 **Carry to the act tasks (12–14):**
 - Act 1 exports `YAWN_OFFSET` and `ACT1_CAMS`, and Munni's states gained `alarm`, `wince`, `cheeks` and `set_down`

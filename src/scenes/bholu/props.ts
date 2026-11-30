@@ -32,7 +32,7 @@ export interface Hold {
 export const HANDOFF = 0.25;
 
 /** The toothpaste dot: pea-sized (for a kid's brush in a buffalo's hoof). */
-export const PASTE_DOT_RADIUS = 0.011;
+export const PASTE_DOT_RADIUS = 0.0095; // ≤ 0.12 × BRUSH_HEAD_LENGTH (Task 13 checks it)
 /** Length of the brush head (the bristle block) along the handle. */
 export const BRUSH_HEAD_LENGTH = 0.08;
 

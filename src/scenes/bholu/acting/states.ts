@@ -114,6 +114,18 @@ const SIT_HOLD_J: J = {
   legFR_hoof: [-0.75, 0, 0],
   head: [0.6, -0.12, 0.06],
 };
+/**
+ * (Task 13, scene 7 bars 34–35) Sitting, the brush held out low in the right hoof, its bristles at about 0.9 m
+ * facing his front-right, so Munni (1.2 m tall) can reach them with the tube. Fitted numerically against the rig.
+ */
+const OFFER_J: J = {
+  ...SIT_POSE.joints,
+  legFR_upper: [0.5, 0.5, -0.5],
+  legFR_lower: [-0.5, 0, 0],
+  legFR_fetlock: [-0.367, 0, 0],
+  legFR_hoof: [-0.766, 0, 0],
+  head: [0.6, -0.12, 0.06],
+};
 /** Sitting, the right hoof hidden behind his back. */
 const SIT_HIDE_J: J = {
   ...SIT_POSE.joints,
@@ -348,7 +360,8 @@ const BHOLU: Record<string, StateFn> = {
     const y = (p.lift ?? 1.4) * arc + lerp(-(p.depth ?? 0.78), SIT_ROOT[1], land);
     return pose(p, j, face, k, [SIT_ROOT[0] * land, y, SIT_ROOT[2] * land]);
   },
-  brushing: (l, d, p) => brushing(p.mode ?? 0)(l, d, p),
+  // p.mode 0 front, 1 side L, 2 side R, 3 tongue; or (Task 13) p.side 0 front, 1 side L, 2 side R, and p.tongue 1
+  brushing: (l, d, p) => brushing(p.tongue ? 3 : p.side !== undefined ? p.side : (p.mode ?? 0))(l, d, p),
   brushing_front: brushing(0),
   brushing_side_L: brushing(1),
   brushing_side_R: brushing(2),
@@ -356,17 +369,17 @@ const BHOLU: Record<string, StateFn> = {
   disgust: (l, d, p) => {
     // tongue out, eyes squeezed, the whole body shudders
     const shud = env(l, 0, Math.min(d, 1.2), 0.2);
-    const j = add(BHOLU_EXPR.disgust.joints, { spine1: [0, 0, 0.06 * Math.sin(l * 42) * shud], spine2: [0, 0.04 * Math.sin(l * 37) * shud, 0], head: [0, 0.08 * Math.sin(l * 45) * shud, 0], tail: [-0.6, 0, 0], earL: [0, 0, 0.2 * shud], earR: [0, 0, -0.2 * shud] });
-    return pose(p, j, { ...BHOLU_EXPR.disgust.face, mouth: { ew: 1, yawn: 0.25 }, eyeOpenL: 0.08, eyeOpenR: 0.12 }, 0, [0, 0, 0], 0);
+    const j = add(p.sit ? SIT_POSE.joints : {}, BHOLU_EXPR.disgust.joints, { spine1: [0, 0, 0.06 * Math.sin(l * 42) * shud], spine2: [0, 0.04 * Math.sin(l * 37) * shud, 0], head: [0, 0.08 * Math.sin(l * 45) * shud, 0], tail: [-0.6, 0, 0], earL: [0, 0, 0.2 * shud], earR: [0, 0, -0.2 * shud] });
+    return pose(p, j, { ...BHOLU_EXPR.disgust.face, mouth: { ew: 1, yawn: 0.25 }, eyeOpenL: 0.08, eyeOpenR: 0.12 }, 0, p.sit ? sitRoot : [0, 0, 0], 0);
   },
   laughing: (l, _d, p) => {
     const ha = Math.sin(l * TAU * 3.2); // ha-ha-ha
     return pose(
       p,
-      { head: [-0.25 + 0.07 * ha, 0, 0.12], neck: [-0.12, 0, 0], spine2: [0.04 * ha, 0, 0], earL: [0, 0, 0.2], earR: [0, 0, -0.2], tail: [0, 0.4 * ha, 0] },
+      add(p.sit ? SIT_POSE.joints : {}, { head: [-0.25 + 0.07 * ha, 0, 0.12], neck: [-0.12, 0, 0], spine2: [0.04 * ha, 0, 0], earL: [0, 0, 0.2], earR: [0, 0, -0.2], tail: [0, 0.4 * ha, 0] }),
       { eyeOpenL: 0.08, eyeOpenR: 0.08, browL: 0.4, browR: 0.4, browUp: 0.75, mouth: { grin: 0.6, yawn: 0.4 }, mouthOpen: 0.65 + 0.12 * ha, blush: 0.75, squash: -0.2 + 0.08 * ha },
       0,
-      [0, 0.015 * (0.5 + 0.5 * ha), 0],
+      p.sit ? [SIT_ROOT[0], SIT_ROOT[1] + 0.015 * (0.5 + 0.5 * ha), SIT_ROOT[2]] : [0, 0.015 * (0.5 + 0.5 * ha), 0],
     );
   },
   gargling: (l, _d, p) => {
@@ -414,12 +427,30 @@ const BHOLU: Record<string, StateFn> = {
   sit: (l, _d, p) => pose(p, add(SIT_POSE.joints, breathB(l)), { mouth: { smile: 0.4 }, ...blinkFace(l), browUp: 0.15 }, 0, sitRoot),
   pick_up: (l, d, p) => {
     // sitting: reach down for the brush, then bring it up in front of his chest
+    // p.low 1 (Task 13): reach out and take it from Munni's hand instead (the hoof arrives at p.at seconds, by
+    // default half its length) and hold it out low (OFFER_J), for her to put the toothpaste on
+    if (p.low) {
+      const k = sm(0, p.at ?? 0.5 * d, l);
+      const j = mixPose({ joints: SIT_POSE.joints, face: {} }, { joints: OFFER_J, face: {} }, k).joints;
+      return pose(p, add(j, breathB(l)), { mouth: { ew: 0.35, smile: 0.15 }, mouthOpen: 0.03, eyeOpenL: 0.7, eyeOpenR: 0.75, lookY: -0.45 * k, lookX: -0.5 * k, browL: 0.35, browR: -0.1, browUp: -0.15 }, 0, sitRoot);
+    }
     const reach = env(l, 0, 0.55 * d, 0.4);
-    const up = sm(0.45 * d, 0.9 * d, l);
+    const up = (p.up ?? 1) * sm(0.45 * d, 0.9 * d, l);
     const down: J = { ...SIT_POSE.joints, legFR_upper: [0.05, 0, 0.1], legFR_lower: [-0.1, 0, 0], legFR_fetlock: [-0.4, 0, 0], legFR_hoof: [-0.6, 0, 0], head: [0.85, -0.1, 0], neck: [0.75, 0, 0] };
     const sit: Pose = { joints: SIT_POSE.joints, face: {} };
     const j = mixPose(mixPose(sit, { joints: down, face: {} }, reach), { joints: SIT_HOLD_J, face: {} }, up).joints;
     return pose(p, add(j, breathB(l)), { mouth: { ew: 0.3 * (1 - up), smile: 0.3 * up }, eyeOpenL: 0.75, eyeOpenR: 0.75, lookY: -0.6 * reach - 0.2 * up, lookX: -0.4 * up, browL: 0.3, browR: 0.3, browUp: -0.1 }, 0, sitRoot);
+  },
+  say_aah: (l, d, p) => {
+    // (Task 13, scene 8a) sitting, the mouth opened wide for Mithu's mirror, eyes rolled down at it
+    const k = sm(0, Math.min(0.5, 0.3 * d), l);
+    return pose(
+      p,
+      add(SIT_POSE.joints, breathB(l), scale({ neck: [-0.12, 0, 0], head: [-0.3, 0, 0], earL: [0, 0, 0.12], earR: [0, 0, -0.12] }, k)),
+      { mouth: { yawn: 0.85 * k, o: 0.3 * k }, mouthOpen: 0.95 * k, eyeOpenL: 0.85, eyeOpenR: 0.85, lookY: -0.7 * k, browUp: 0.45 * k, squash: -0.1 * k },
+      0,
+      sitRoot,
+    );
   },
   sip: (l, d, p) => {
     // sitting, the cup raised to his lips; a sip and a swallow
@@ -581,10 +612,12 @@ const MUNNI: Record<string, StateFn> = {
   },
   squeeze: (l, d, p) => {
     // both hands in front of her: the tube in the left, squeezed on p.at (a fraction of dur)
+    // p.lift (Task 13): raises both arms further, to reach a brush held up high
     const sq = env(l, (p.at ?? 0.5) * d - 0.15, (p.at ?? 0.5) * d + 0.25, 0.4);
+    const lift = p.lift ?? 0;
     return pose(
       p,
-      add(breathM(l), { armL_upper: [-0.9, 0, 0.3], armR_upper: [-0.9, 0, -0.3], armL_lower: [-1.1, 0, 0], armR_lower: [-1.1, 0, 0], handL: [0.2 * sq, 0, 0], head: [0.25, 0, 0] }),
+      add(breathM(l), { armL_upper: [-0.9 - lift, 0, 0.3], armR_upper: [-0.9 - lift, 0, -0.3], armL_lower: [-1.1, 0, 0], armR_lower: [-1.1, 0, 0], handL: [0.2 * sq, 0, 0], head: [0.25, 0, 0] }),
       { mouth: { o: 0.4 * sq, smile: 0.6 }, eyeOpenL: 0.9, eyeOpenR: 0.9, lookY: -0.6, browUp: 0.3 + 0.3 * sq, cheekPuff: 0.3 * sq },
     );
   },
@@ -602,6 +635,9 @@ const MUNNI: Record<string, StateFn> = {
     const k = sm(0, 0.4 * d, l) * (1 - sm(0.6 * d, d, l));
     return pose(p, add(breathM(l), scale(SET_DOWN_J, k)), { mouth: { smile: 0.7 }, eyeOpenL: 0.85, eyeOpenR: 0.85, lookY: -0.7 * k, browUp: 0.3 }, 0, [0, -SET_DOWN_DROP * k, 0]);
   },
+  // (Task 13) picks something up from by her right foot: the same crouch as set_down (the hand at the ground at
+  // half its length)
+  pick_up: (l, d, p) => MUNNI.set_down(l, d, p),
   hold_nose: (l, _d, p) => {
     // pinches her nose; p.nod 0 … 1 nods hard
     const nod = (p.nod ?? 0) * 0.22 * Math.sin((l * TAU) / (BEAT * 0.75));
@@ -661,16 +697,26 @@ const MITHU: Record<string, StateFn> = {
     );
   },
   point: (l, _d, p) => {
+    // p.foot 1 (Task 13): points with the tool in his right foot (the datun) instead of the wing
     const k = sm(0, 0.3, l);
-    return pose(p, add(breathP(l), { wingR: [0, 1.1 * k, -0.25 * k], head: [0.1 * k, -0.2 * k, 0], body: [0.1 * k, 0, 0] }), { mouth: { smile: 0.4 }, mouthOpen: 0.3, browL: -0.4, browR: -0.4, browUp: 0.2, ...blinkFace(l, 1, 0.9) });
+    const foot = p.foot ?? 0;
+    const jab = foot * 0.12 * Math.max(0, Math.sin((l * TAU) / (BEAT * 2)));
+    return pose(p, add(breathP(l), { wingR: [0, 1.1 * k * (1 - foot), -0.25 * k], legR: [(-1.35 - jab) * k * foot, 0, 0.15 * k * foot], wingL: [0, -0.4 * k * foot, 0.4 * k * foot], head: [0.1 * k, -0.2 * k * (1 - foot), 0], body: [(0.1 - 0.25 * foot) * k, 0, 0] }), { mouth: { smile: 0.4 }, mouthOpen: 0.3, browL: -0.4, browR: -0.4, browUp: 0.2, ...blinkFace(l, 1, 0.9) });
   },
   hold_mirror: (l, _d, p) => {
     // the head mirror flipped down over one eye, the little hand mirror held up in his right foot
+    // p.hover 1 (Task 13): hovering on beating wings (no perch), bobbing a little
     const k = sm(0, 0.5, l);
+    const hv = p.hover ?? 0;
+    const f = Math.sin((l * TAU) / 0.16);
+    const perched: J = { wingL: [0, -0.4 * k, 0.4 * k] };
+    const hovering: J = add(wings(1, 0.75 * f), { legL: [0.9, 0, 0] });
     return pose(
       p,
-      add(breathP(l), { headMirror: [MIRROR_DOWN * k, 0, 0], head: [0.1 * k, 0, 0.1 * k], legR: [-1.1 * k, 0, 0.2 * k], body: [-0.2 * k, 0, 0.1 * k], wingL: [0, -0.4 * k, 0.4 * k] }),
+      add(breathP(l), hv ? hovering : perched, { headMirror: [MIRROR_DOWN * k, 0, 0], head: [0.1 * k, 0, 0.1 * k], legR: [-1.1 * k, 0, 0.2 * k], body: [-0.2 * k, 0, 0.1 * k] }),
       { mouth: { smile: 0.4 }, mouthOpen: 0.15, browL: -0.4 * k, browR: 0.3 * k, browUp: 0.3, eyeOpenL: 1 - 0.3 * k, eyeOpenR: 1.1 },
+      0,
+      [0, hv * 0.012 * f, 0],
     );
   },
   brush_with_datun: (l, _d, p) => {
@@ -689,10 +735,24 @@ const MITHU: Record<string, StateFn> = {
   },
   // beyond the spec list
   tickle: (l, _d, p) => {
-    // leans in with the feather in his beak, wiggling it under Bholu's nose
+    // leans in with the feather in his beak, wiggling it under Bholu's nose (p.lean 1 … 2: how far he leans down)
     const k = sm(0, 0.5, l);
     const w = Math.sin(l * 18);
-    return pose(p, add(breathP(l), { body: [0.35 * k, 0, 0], neck: [0.2 * k, 0, 0], head: [0.1 * k, 0.25 * w * k, 0.1 * w * k] }), { mouth: { grin: 0.7 }, eyeOpenL: 0.7, eyeOpenR: 1.0, browL: -0.5, browR: 0.4, browUp: 0.2 });
+    const ln = p.lean ?? 1;
+    return pose(p, add(breathP(l), { body: [0.35 * ln * k, 0, 0], neck: [0.2 * ln * k, 0, 0], head: [(0.1 + 0.1 * (ln - 1)) * k, 0.25 * w * k, 0.1 * w * k] }), { mouth: { grin: 0.7 }, eyeOpenL: 0.7, eyeOpenR: 1.0, browL: -0.5, browR: 0.4, browUp: 0.2 });
+  },
+  tiptoe: (l, d, p) => {
+    // (Task 13, scene 6c) sneaking along on the tips of his toes, wings up like a burglar, travelling to x1/y1/z1
+    const st = (l * TAU) / (BEAT * 2); // one step per half note: slow and sneaky
+    const s = Math.sin(st);
+    const up = Math.max(0, Math.sin(st)) * 0.03 + Math.max(0, -Math.sin(st)) * 0.03;
+    return pose(
+      p,
+      add(breathP(l), wings(0.45, 0.5), { legL: [-0.5 * Math.max(0, s), 0, 0], legR: [-0.5 * Math.max(0, -s), 0, 0], body: [0.25, 0, 0.06 * s], head: [-0.1, 0.35 * Math.sin(l * 1.3), 0], tail: [0.2, 0, 0] }),
+      { mouth: { smile: 0.6 }, mouthOpen: 0.05, eyeOpenL: 0.75, eyeOpenR: 0.75, browL: -0.45, browR: -0.45, browUp: 0.1, lookX: 0.6 * Math.sin(l * 1.3) },
+      lin(l, d),
+      [0, up, 0],
+    );
   },
   tap_foot: (l, _d, p) => {
     // impatient: wings on his hips, one foot tapping on the beat

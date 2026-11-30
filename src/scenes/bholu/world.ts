@@ -146,6 +146,27 @@ export const PLACES = Object.freeze({
 });
 export type PlaceName = keyof typeof PLACES;
 
+/**
+ * (Task 13, scene 6c–6d) One long reed that grows from the bank right of the wallow and arches out over the water,
+ * its tip low in front of where Bholu hides nose-up (PLACES.pondSwim). Mithu tiptoes down it and tickles Bholu's
+ * nose from its tip. A quadratic Bézier; it does not sway (Mithu stands on it).
+ */
+export const REED_BEND = Object.freeze({
+  p0: Object.freeze(new THREE.Vector3(1.45, WATER_Y - 0.05, -3.5)),
+  p1: Object.freeze(new THREE.Vector3(1.12, 0.72, -3.84)),
+  p2: Object.freeze(new THREE.Vector3(0.452, 0.026, -4.414)),
+  /** The stalk's radius at the tip (it tapers from twice this at the root). */
+  r: 0.011,
+});
+/** The top of the bent reed's stalk at u (0 root … 1 tip): where Mithu's feet go. A fresh vector. */
+export function reedPoint(u: number): THREE.Vector3 {
+  const { p0, p1, p2, r } = REED_BEND;
+  const a = (1 - u) * (1 - u);
+  const b = 2 * u * (1 - u);
+  const c = u * u;
+  return new THREE.Vector3(a * p0.x + b * p1.x + c * p2.x, a * p0.y + b * p1.y + c * p2.y + r * (2 - u), a * p0.z + b * p1.z + c * p2.z);
+}
+
 // ============================================================================================ the lotus in the stink
 
 /** Scene 4a's yawn (the stink that sends the shockwave across the pond). */
@@ -584,7 +605,29 @@ function buildReeds(time: { value: number }) {
   cattails.name = 'cattails';
   cattails.castShadow = true;
   heads.forEach((m, i) => cattails.setMatrixAt(i, m));
-  return [reeds, cattails];
+  // the one bent reed (REED_BEND): a tapering tube along the curve, and a cattail at the bank end; no sway
+  const { p0, p1, p2, r } = REED_BEND;
+  const curve = new THREE.QuadraticBezierCurve3(p0.clone(), p1.clone(), p2.clone());
+  const tube = new THREE.TubeGeometry(curve, 40, 1, 6, false);
+  const pos = tube.attributes.position;
+  const v = new THREE.Vector3();
+  const segs = 40;
+  const ring = 6 + 1;
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const ctr = curve.getPoint(u);
+    const rad = r * (2 - u);
+    for (let j = 0; j < ring; j++) {
+      const k = i * ring + j;
+      v.fromBufferAttribute(pos, k).sub(ctr).multiplyScalar(rad).add(ctr);
+      pos.setXYZ(k, v.x, v.y, v.z);
+    }
+  }
+  tube.computeVertexNormals();
+  const bent = new THREE.Mesh(tube, clay(PAL.grassD, 0.7));
+  bent.name = 'reedBend';
+  bent.castShadow = true;
+  return [reeds, cattails, bent];
 }
 
 function buildKeekar(): THREE.Mesh {

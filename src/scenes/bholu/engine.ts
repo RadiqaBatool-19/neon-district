@@ -24,6 +24,7 @@ import { SCENES } from './score';
 import { dayTimeFor, onStage, pictureScene, shotTime, SHOTS, view, type CamAnchors } from './film';
 import { poseTimeFor, fxTimeFor } from './acting/timemap';
 import './acting/act1'; // Act 1 (scenes 1–4): tracks, holds, replay and shot cameras, registered on import
+import './acting/act2'; // Act 2 (scenes 5–8): tracks, holds, teeth and shot cameras, registered on import
 import { poseAt, TRACKS, type Who } from './acting/tracks';
 import { attachProps, buildProps, holderAt, propVisibleAt, PROP_IDS, PROP_TIPS, type PropId } from './props';
 import { buildFX, type FX, type FxAnchors } from './fx';

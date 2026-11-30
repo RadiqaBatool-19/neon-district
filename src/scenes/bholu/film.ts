@@ -122,7 +122,7 @@ export const ON_STAGE: Readonly<Record<Who, readonly number[]>> = Object.freeze(
   bholu: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   munni: [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   mithu: [5, 6, 7, 8, 9, 10, 11, 12],
-  fly: [1, 4, 12],
+  fly: [1, 4, 5, 6, 7, 8, 9, 10, 11, 12], // fainted on its pad from scene 4 until it recovers in 12 (Task 13)
   duck0: [2, 4, 11],
   duck1: [2, 4, 11],
   duck2: [2, 4, 11],
